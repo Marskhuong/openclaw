@@ -819,6 +819,8 @@ private struct ChatInlineWidgetWebView {
     let widgetID: ChatInlineWidgetID
     #if os(iOS)
     @Environment(\.chatWidgetPages) var pages
+    @Environment(\.openClawWidgetPromptsEnabled) var promptsEnabled
+    @Environment(OpenClawChatViewModel.self) var viewModel: OpenClawChatViewModel?
     #endif
     let resource: OpenClawChatWidgetResource
     let loadGeneration: UUID
@@ -839,6 +841,14 @@ private struct ChatInlineWidgetWebView {
         configuration.websiteDataStore = .nonPersistent()
         configuration.defaultWebpagePreferences.allowsContentJavaScript = self.allowsScripts
         configuration.preferences.javaScriptCanOpenWindowsAutomatically = false
+        #if os(iOS)
+        if self.allowsScripts, self.promptsEnabled {
+            ChatWidgetPromptBridge { [weak viewModel, widgetID] text in
+                await viewModel?.sendWidgetPrompt(text, from: widgetID) ?? false
+            }
+            .install(in: configuration.userContentController)
+        }
+        #endif
         let webView = WKWebView(frame: .zero, configuration: configuration)
         webView.navigationDelegate = coordinator
         webView.allowsLinkPreview = false

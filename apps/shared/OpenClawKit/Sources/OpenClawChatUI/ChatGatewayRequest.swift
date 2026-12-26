@@ -769,6 +769,7 @@ public enum OpenClawChatGatewayRequests {
         self.add(thinking, to: &params, key: "thinking")
         if useTalkSettings { params["useTalkSettings"] = AnyCodable(true) }
         self.add(queueMode?.rawValue, to: &params, key: "queueMode")
+        if idempotencyKey.hasPrefix(ChatWidgetPromptPolicy.sendIDPrefix) { params["widgetPrompt"] = AnyCodable(true) }
         if supportsSessionSettingsCAS, let expectedSessionSettings {
             params["expectedPermissionMode"] = expectedSessionSettings.permissionMode
                 .map { AnyCodable($0.rawValue) } ?? AnyCodable(NSNull())

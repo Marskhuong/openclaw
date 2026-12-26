@@ -153,6 +153,39 @@ extension OpenClawChatViewModel {
         return await self.performSend(draft)
     }
 
+    /// Sends a widget button's text as its own message in the widget's chat. The composer keeps its draft.
+    func sendWidgetPrompt(_ text: String, from widget: ChatInlineWidgetID) async -> Bool {
+        guard widget.scope.modelID == ObjectIdentifier(self),
+              widget.scope.sessionTarget == self.currentSessionTarget,
+              widget.scope.sessionGeneration == self.sessionGeneration else { return false }
+        guard !self.usesWebConversation, !self.usesSuggestionComposer,
+              !self.isSubmittingDraft, !self.isSending, !self.isSwitchingSessionBranch,
+              self.composerModelAvailabilityMessage == nil,
+              !self.hasBlockingRunActivity || self.outbox != nil,
+              ChatWidgetPromptPolicy.admit("\(self.sessionKey)\u{0}\(widget.viewID ?? widget.row.uuidString)")
+        else {
+            self.errorText = String(localized: "Couldn’t send your message.")
+            return false
+        }
+        var draft = SendDraft(
+            input: text,
+            attachments: [],
+            preparationIDs: [],
+            trimmed: text,
+            session: self.currentSessionSnapshot(),
+            replyTarget: nil,
+            queueMode: self.hasBlockingRunActivity ? self.defaultFollowUpMode : nil,
+            composerSessionKey: self.visibleComposerKey,
+            composerRevision: self.composerRevision(for: self.sessionKey),
+            optimisticMessageID: nil,
+            isDraftStored: false)
+        // Shares the image comment's rule: the send neither reads nor restores the composer.
+        draft.isImageComment = true
+        draft.sendID = ChatWidgetPromptPolicy.sendIDPrefix + draft.sendID
+        self.isSubmittingDraft = true
+        return await self.performSend(draft)
+    }
+
     public func loadSlashCommandsIfNeeded() {
         guard transport.supportsSlashCommandCatalog, !hasLoadedSlashCommands, !isLoadingSlashCommands else { return }
         Task { await self.loadSlashCommands(force: false) }
@@ -358,7 +391,7 @@ extension OpenClawChatViewModel {
         let composerSessionKey: String
         let composerRevision: UInt64
         /// The send's run or outbox command ID, so the row shown at the tap is the one that is sent.
-        let sendID = UUID().uuidString
+        var sendID = UUID().uuidString
         /// The row shown at the tap. Nil for a local session command, which is not a chat message.
         let optimisticMessageID: UUID?
         /// The composer had a stored draft at the tap; without one its text lives only in memory.
