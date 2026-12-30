@@ -1,0 +1,26 @@
+# Poseidon: the app's name and icon, laid over upstream's project.yml, which stays as released.
+# scripts/ios-app/build.sh in the Poseidon repository generates the Xcode project from this file.
+# The bundle IDs do not change. Info.plist is generated outside upstream's tracked files.
+include:
+  - project.yml
+options:
+  fileTypes:
+    plist: # with Info.plist generated elsewhere, XcodeGen would copy upstream's into the app as a resource
+      buildPhase: none
+targets:
+  OpenClaw:
+    settings:
+      base:
+        ASSETCATALOG_COMPILER_APPICON_NAME: PoseidonIcon
+      configs:
+        Debug:
+          ASSETCATALOG_COMPILER_APPICON_NAME: PoseidonIcon
+    info:
+      path: build/poseidon/App-Info.plist
+      properties:
+        CFBundleDisplayName: Poseidon
+  OpenClawShareExtension:
+    info:
+      path: build/poseidon/Share-Info.plist
+      properties:
+        CFBundleDisplayName: Poseidon
