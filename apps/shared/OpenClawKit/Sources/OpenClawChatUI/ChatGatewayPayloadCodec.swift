@@ -144,8 +144,10 @@ public enum OpenClawChatGatewayPayloadCodec {
             agents: result.agents.filter(\.isSelectableAgent).map {
                 OpenClawChatAgentChoice(
                     id: $0.id,
-                    name: OpenClawChatAgentChoice.normalizedName($0.name)
-                        ?? OpenClawChatAgentChoice.normalizedName($0.identity?["name"]?.value as? String),
+                    // A configured name that only repeats the id yields to the identity name, as the web chat shows it.
+                    name: OpenClawChatAgentChoice.normalizedName($0.name == $0.id ? nil : $0.name)
+                        ?? OpenClawChatAgentChoice.normalizedName($0.identity?["name"]?.value as? String)
+                        ?? OpenClawChatAgentChoice.normalizedName($0.name),
                     emoji: OpenClawChatAgentChoice.textAvatar($0.identity?["emoji"]?.value as? String)
                         ?? OpenClawChatAgentChoice.textAvatar($0.identity?["avatar"]?.value as? String),
                     avatar: OpenClawChatAgentChoice.imageAvatar($0.identity?["avatarUrl"]?.value as? String)

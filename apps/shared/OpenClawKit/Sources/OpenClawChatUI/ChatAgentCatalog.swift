@@ -64,7 +64,7 @@ public struct OpenClawChatAgentChoice: Codable, Identifiable, Sendable, Hashable
         guard let identity, identity.agentid == self.id else { return self }
         return Self(
             id: self.id,
-            name: self.name ?? identity.name,
+            name: (self.name == self.id ? nil : self.name) ?? Self.normalizedName(identity.name) ?? self.name,
             emoji: self.emoji ?? Self.textAvatar(identity.emoji) ?? Self.textAvatar(identity.avatar),
             // ui/src/lib/avatar.ts:17: the resolved identity image precedes the roster image.
             avatar: Self.imageAvatar(identity.avatar) ?? self.avatar,

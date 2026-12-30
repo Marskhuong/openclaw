@@ -67,6 +67,35 @@ final class ChatHistoryProjectionTests: XCTestCase {
         XCTAssertEqual(model.forwardedSource(for: forwarded), ChatForwardedSource(name: "Field notes", link: link))
     }
 
+    func testForwardedRowFromAnotherAgentCarriesThatAgentsNameAndAvatar() throws {
+        let model = self.model()
+        defer { model.detachTransport() }
+        model.agentCatalog = OpenClawChatAgentsListResponse(defaultId: "main", agents: [
+            OpenClawChatAgentChoice(id: "main", name: "Lana", emoji: "L"),
+            OpenClawChatAgentChoice(id: "lead-monitor", name: "Alex", emoji: "🧭"),
+        ])
+        let key = "agent:lead-monitor:thread-0123456789abcdef"
+        let forwarded = try JSONDecoder().decode(OpenClawChatMessage.self, from: Data("""
+        {"role":"assistant","content":"Lead DCS đang chạy","provenance":{"kind":"inter_session","sourceTool":"sessions_send"},\
+        "senderSession":{"sessionKey":"\(key)","agentId":"lead-monitor"}}
+        """.utf8))
+        let source = try XCTUnwrap(model.forwardedSource(for: forwarded))
+        XCTAssertEqual(source.name, "Alex")
+        XCTAssertEqual(source.agent?.id, "lead-monitor")
+        XCTAssertEqual(source.agent?.avatarText, "🧭")
+    }
+
+    func testAgentNameThatOnlyRepeatsTheIDYieldsToTheIdentityName() throws {
+        let data = Data("""
+        {"defaultId":"main","mainKey":"main","scope":"per-sender","agents":[\
+        {"id":"lead-monitor","name":"lead-monitor","identity":{"name":"Alex","emoji":"🧭"}},\
+        {"id":"main","name":"Lana","identity":{"name":"Other"}}]}
+        """.utf8)
+        let catalog = try OpenClawChatGatewayPayloadCodec.decodeAgentsList(data)
+        XCTAssertEqual(catalog.agents.first { $0.id == "lead-monitor" }?.displayName, "Alex")
+        XCTAssertEqual(catalog.agents.first { $0.id == "main" }?.displayName, "Lana")
+    }
+
     func testHistoryReplayOnlyPublishesChangedNarration() {
         let model = self.model()
         defer { model.detachTransport() }
