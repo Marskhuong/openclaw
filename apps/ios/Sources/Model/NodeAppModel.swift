@@ -3048,7 +3048,7 @@ final class NodeAppModel {
                 content.sound = .default
             }
             let request = UNNotificationRequest(
-                identifier: UUID().uuidString,
+                identifier: PoseidonThreadLink.notificationIdentifier(paramsJSON: req.paramsJSON),
                 content: content,
                 trigger: nil)
             try await notificationCenter.add(request)

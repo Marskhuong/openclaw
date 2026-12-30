@@ -429,6 +429,7 @@ final class OpenClawAppDelegate: NSObject, UIApplicationDelegate, @preconcurrenc
         }
         if Self.isWatchPromptNotification(userInfo)
             || ApprovalNotificationBridge.parseRequestedPush(userInfo: userInfo) != nil
+            || PoseidonNotificationOpener.isThreadNotification(notification)
         {
             completionHandler([.banner, .list, .sound])
             return
@@ -480,6 +481,7 @@ final class OpenClawAppDelegate: NSObject, UIApplicationDelegate, @preconcurrenc
             }
             return
         }
+        PoseidonNotificationOpener.open(response, model: { self.resolvedAppModel() })
         completionHandler()
     }
 }

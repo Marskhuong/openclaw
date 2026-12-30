@@ -199,6 +199,7 @@ final class BackgroundSessionNotifications: NSObject, UNUserNotificationCenterDe
                     AppActivation.shared.presentAlert(alert)
                 }
             }
+            if shouldOpen { PoseidonNotificationOpener.open(notificationIdentifier: identifier) }
             self.remove(self.actions.retire([identifier]))
         }
     }

@@ -823,6 +823,7 @@ extension MacNodeRuntime {
                 body: body,
                 sound: params.sound,
                 priority: params.priority,
+                identifier: PoseidonThreadLink.notificationIdentifier(paramsJSON: req.paramsJSON),
                 requestPermission: false)
             {
                 return BridgeInvokeResponse(id: req.id, ok: true)
