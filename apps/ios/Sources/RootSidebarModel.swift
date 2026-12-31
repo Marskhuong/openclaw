@@ -116,6 +116,7 @@ extension NodeAppModel {
         // ui/src/lib/sessions/session-list-query.ts:54: lists ask for titles derived from the first message.
         var params = base.params
         params["includeDerivedTitles"] = AnyCodable(true)
+        params["excludeDock"] = AnyCodable(true) // Poseidon
         if limit > 1 { params["ifRowsRevision"] = AnyCodable("") }
         func requestPage(_ params: [String: AnyCodable]) async throws -> OpenClawChatSessionsListResponse {
             try await self.operatorSession.request(
@@ -220,6 +221,7 @@ extension NodeAppModel {
 @MainActor
 @Observable
 final class RootSidebarModel {
+    let poseidonInbox = PoseidonInbox()
     static let sessionLimit = 200
 
     @ObservationIgnored lazy var familyExpansion = SidebarFamilyExpansion()

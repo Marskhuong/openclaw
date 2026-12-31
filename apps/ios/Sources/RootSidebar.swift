@@ -21,6 +21,7 @@ struct RootSidebar: View {
     let selectSession: (OpenClawChatSessionEntry) -> Void
     let openPagesEditor: () -> Void
     let openSearch: () -> Void
+    var closeForPoseidonInbox: () -> Void = {}
     var drawerFooterBottomInset: CGFloat = 0
 
     var body: some View {
@@ -325,6 +326,8 @@ struct RootSidebar: View {
     private func pagesSection(approvals: [OpenClawChatAttentionRequest]) -> some View {
         VStack(alignment: .leading, spacing: 2) {
             self.homeRow(approvals: approvals)
+            PoseidonInboxButton(
+                inbox: self.model.poseidonInbox, visible: self.isSidebarVisible, close: self.closeForPoseidonInbox)
             ForEach(self.pinnedPages) { destination in
                 self.destinationButton(destination)
             }

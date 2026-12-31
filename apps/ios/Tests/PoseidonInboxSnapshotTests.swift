@@ -1,0 +1,58 @@
+import SwiftUI
+import XCTest
+@testable import OpenClaw
+
+@MainActor
+final class PoseidonInboxSnapshotTests: XCTestCase {
+    func testInboxSnapshots() async throws {
+        let model = RootSidebarModel()
+        let inbox = model.poseidonInbox
+        let fixture = InboxFixture()
+        await inbox.connect(fixture.api)
+        let app = NodeAppModel(audioAdmissionInitiallyAllowed: false)
+        let controller = GatewayConnectionController(appModel: app, startDiscovery: false)
+        let sidebar = RootSidebar(
+            model: model, selectedDestination: .chat, isSidebarVisible: true,
+            selectDestination: { _ in }, selectSession: { _ in }, openPagesEditor: {}, openSearch: {})
+            .environment(app)
+            .environment(controller)
+            .frame(width: 330)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .background(OpenClawBrand.textSecondary.opacity(0.24))
+        try await self.snapshot(sidebar, name: "menu")
+        let row = try XCTUnwrap(inbox.rows.first)
+        inbox.toggle(row.id)
+        let screen = PoseidonInboxScreen(inbox: inbox).environment(\.scenePhase, .active)
+        try await self.snapshot(screen, name: "work")
+        row.toggle(.discuss)
+        try await self.snapshot(screen, name: "discussion")
+        XCTAssertEqual(row.messages.count, 2, row.error ?? fixture.calls.map(\.0).joined(separator: ", "))
+        fixture.questions = InboxFixture.confirmation
+        try await self.snapshot(screen, name: "confirmation")
+        XCTAssertEqual(row.questions.count, 1)
+        inbox.history = true
+        inbox.outcome = .ticktick
+        try await self.snapshot(screen, name: "history")
+        XCTAssertEqual(inbox.past.filter(inbox.outcome.matches).count, 1)
+    }
+
+    private func snapshot(_ view: some View, name: String) async throws {
+        let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
+        let window = UIWindow(windowScene: scene)
+        window.rootViewController = UIHostingController(rootView: view)
+        window.isHidden = false
+        defer {
+            window.isHidden = true
+            window.rootViewController = nil
+        }
+        window.layoutIfNeeded()
+        try await Task.sleep(for: .milliseconds(500))
+        let png = UIGraphicsImageRenderer(bounds: window.bounds).pngData { _ in
+            XCTAssertTrue(window.drawHierarchy(in: window.bounds, afterScreenUpdates: true))
+        }
+        let attachment = XCTAttachment(data: png, uniformTypeIdentifier: "public.png")
+        attachment.name = name
+        attachment.lifetime = .keepAlways
+        self.add(attachment)
+    }
+}

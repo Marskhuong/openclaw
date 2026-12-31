@@ -192,6 +192,7 @@ struct RootTabs: View {
             }
             // Pages that can't reach the Gateway, sheets included, offer the same recovery as the chat.
             .environment(\.gatewayPageRecovery, self.gatewayPageRecovery)
+            .modifier(PoseidonInboxHost(inbox: self.sidebarModel.poseidonInbox))
     }
 
     private var chatOwnerTaskIdentity: ChatOwnerTaskIdentity {
@@ -347,6 +348,7 @@ struct RootTabs: View {
                 selectSession: self.selectSidebarSession,
                 openPagesEditor: self.openSidebarPagesEditor,
                 openSearch: { self.setSearchPresented(true) },
+                closeForPoseidonInbox: self.hideSidebar,
                 drawerFooterBottomInset: drawerSafeAreaInsets.map { $0.bottom + 8 } ?? 0)
         }
         .padding(.top, drawerSafeAreaInsets?.top ?? 0)
