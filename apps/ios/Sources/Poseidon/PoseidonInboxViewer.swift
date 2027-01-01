@@ -181,6 +181,7 @@ final class InboxPlayerPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
       const frame = document.querySelector("iframe");
       if (!frame || e.source !== frame.contentWindow || e.origin !== new URL(frame.src).origin) return;
       let m = e.data;
+      if (m === "[tea-sdk]ready") { tell("ready"); return; } // TikTok says onPlayerReady only once it plays
       if (typeof m === "string") { try { m = JSON.parse(m); } catch { return; } }
       if (m?.["x-tiktok-player"]) {
         const code = Number(m.value?.errorCode);
@@ -191,15 +192,18 @@ final class InboxPlayerPage: NSObject, WKNavigationDelegate, WKUIDelegate, WKScr
         else if (m?.event === "onReady" || m?.event === "initialDelivery") tell("ready");
       }
     });
-    document.addEventListener("load", (e) => { // a frame's load event never reaches the window
-      const frame = e.target;
-      if (frame?.tagName !== "IFRAME") return;
-      const origin = new URL(frame.src).origin;
-      if (origin === "https://www.youtube-nocookie.com") {
-        frame.contentWindow.postMessage(JSON.stringify({ event: "listening", id: 1, channel: "widget" }), origin);
-      }
-      tell("ready"); // TikTok says so only once it plays; errors still arrive after this
+    // A frame that failed to load also fires "load", so YouTube and TikTok count only once their player speaks.
+    // Facebook's says nothing to other pages; the server has just checked it. (A frame's load never reaches window.)
+    document.addEventListener("load", (e) => {
+      if (e.target?.src?.startsWith("https://www.facebook.com/")) tell("ready");
     }, true);
+    const hello = setInterval(() => {
+      const frame = document.querySelector("iframe");
+      if (!frame?.src.startsWith("https://www.youtube-nocookie.com/")) return;
+      frame.contentWindow.postMessage(
+        JSON.stringify({ event: "listening", id: 1, channel: "widget" }), "https://www.youtube-nocookie.com");
+    }, 500);
+    setTimeout(() => clearInterval(hello), 20000);
     """#
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
