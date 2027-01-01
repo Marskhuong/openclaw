@@ -55,4 +55,23 @@ struct PoseidonWorkTests {
         let missing = try await web.evaluateJavaScript("typeof window.webkit?.messageHandlers?.poseidonOpenThread")
         #expect(missing as? String == "undefined")
     }
+
+    @Test func `the number is the page's count; a failed read keeps it; no connection shows none`() async {
+        var reply: String? = #"{"ok":true,"result":{"ok":true,"counts":{"all":9,"can":4,"lam":1,"do":2,"ro":2}}}"#
+        let api = InboxAPI { method, params in
+            #expect(method == "plugins.sessionAction")
+            #expect(params["pluginId"]?.value as? String == "lana-taskfollow")
+            #expect(params["actionId"]?.value as? String == "map-count")
+            guard let reply else { throw CancellationError() }
+            return Data(reply.utf8)
+        }
+        let count = PoseidonWorkCount()
+        await count.connect(api)
+        #expect(count.value == 4)
+        reply = nil
+        await count.refresh()
+        #expect(count.value == 4)
+        await count.connect(nil)
+        #expect(count.value == 0)
+    }
 }

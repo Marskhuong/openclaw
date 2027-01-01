@@ -192,12 +192,21 @@ struct InboxAPI {
 
     @MainActor
     func sessionAction<Value: Decodable & Sendable>(_ action: String, _ payload: Params) async throws -> Value {
+        try await self.pluginAction("lana-inbox", "screen.\(action)", payload)
+    }
+
+    @MainActor
+    func pluginAction<Value: Decodable & Sendable>(
+        _ plugin: String,
+        _ action: String,
+        _ payload: Params) async throws -> Value
+    {
         let data = try await self.request("plugins.sessionAction", [
-            "pluginId": .init("lana-inbox"), "actionId": .init("screen.\(action)"), "payload": .init(payload),
+            "pluginId": .init(plugin), "actionId": .init(action), "payload": .init(payload),
         ])
         let response = try await GatewayPayloadDecoding.decode(Envelope<Value>.self, from: data)
         guard response.ok, let result = response.result else {
-            throw InboxError(message: response.error ?? "Không đọc được kết quả Inbox.")
+            throw InboxError(message: response.error ?? "Không đọc được kết quả từ Gateway.")
         }
         return result
     }

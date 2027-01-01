@@ -5221,6 +5221,8 @@
     {"path":"apps/shared/OpenClawKit/Sources/OpenClawChatUI/ChatSessionPeople.swift","kind":"ui-localized-call","surface":"apple","id":"native.apple.1e468ef05c22cada","source":"Can send"},
     {"path":"apps/shared/OpenClawKit/Sources/OpenClawChatUI/ChatSessionPeople.swift","kind":"ui-localized-call","surface":"apple","id":"native.apple.0d95d56946f86b28","source":"Can suggest"},
     {"path":"apps/shared/OpenClawKit/Sources/OpenClawChatUI/ChatSessionPeople.swift","kind":"ui-localized-call","surface":"apple","id":"native.apple.df1cad07801fc652","source":"Owner"},
+    {"path":"apps/ios/Sources/Poseidon/PoseidonWork.swift","kind":"conditional-branch","surface":"apple","id":"native.apple.957e98749ef80d27","source":"\\(self.needed)"},
+    {"path":"apps/ios/Sources/Poseidon/PoseidonWork.swift","kind":"conditional-branch","surface":"apple","id":"native.apple.7c3f10606bc00b0f","source":"\\(self.needed) cần anh"},
     {"path":"apps/android/app/src/main/java/ai/openclaw/app/ui/design/ClawComponents.kt","kind":"ui-call","surface":"android","id":"native.android.d1e97e02b6b30e05","source":"Design system prototype"},
     {"path":"apps/android/app/src/main/java/ai/openclaw/app/ui/design/ClawComponents.kt","kind":"ui-call","surface":"android","id":"native.android.84244f73da2b8e3b","source":"OpenClaw"},
     {"path":"apps/android/app/src/main/java/ai/openclaw/app/ui/design/ClawComponents.kt","kind":"ui-named-argument","surface":"android","id":"native.android.f76d0051ab20df02","source":"14 messages · Android"},

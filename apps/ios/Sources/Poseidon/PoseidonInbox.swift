@@ -8,8 +8,9 @@ final class PoseidonInbox {
         didSet { if !self.presented { self.viewer.stop() } }
     }
 
-    /// The «Công việc» page, opened from the row under Inbox.
+    /// The «Công việc» page, opened from the row under Inbox, and the number on its icon.
     var work = false
+    let workCount = PoseidonWorkCount()
 
     var history = false {
         didSet { if self.history { self.viewer.stop() } }
@@ -125,8 +126,12 @@ struct PoseidonInboxHost: ViewModifier {
             }
             .fullScreenCover(isPresented: self.$inbox.work) { PoseidonWorkScreen() }
             .task(id: identity) { await self.inbox.observe(self.app) }
+            .task(id: identity) { await self.inbox.workCount.observe(self.app) }
             .onChange(of: self.phase) { _, phase in
-                if phase == .active { Task { await self.inbox.refresh() } }
+                if phase == .active {
+                    Task { await self.inbox.refresh() }
+                    Task { await self.inbox.workCount.refresh() }
+                }
             }
     }
 }
@@ -139,7 +144,7 @@ struct PoseidonInboxButton: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 2) {
             self.inboxRow
-            PoseidonWorkButton {
+            PoseidonWorkButton(needed: self.inbox.workCount.value) {
                 self.close()
                 self.inbox.work = true
             }
@@ -174,7 +179,10 @@ struct PoseidonInboxButton: View {
         .buttonStyle(.plain)
         .accessibilityIdentifier("Poseidon.Inbox")
         .task(id: self.visible) {
-            if self.visible { await self.inbox.refresh() }
+            if self.visible {
+                await self.inbox.refresh()
+                await self.inbox.workCount.refresh()
+            }
         }
     }
 }

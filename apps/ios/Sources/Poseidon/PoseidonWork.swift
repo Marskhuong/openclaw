@@ -132,13 +132,105 @@ struct PoseidonWorkScreen: View {
     }
 }
 
+/// The checklist mark of «Công việc»: the strokes of Control UI's `listChecks`,
+/// so the Mac and the iPhone show one icon.
+struct PoseidonWorkIcon: Shape {
+    func path(in rect: CGRect) -> Path {
+        let unit = min(rect.width, rect.height) / 24
+        func point(_ x: CGFloat, _ y: CGFloat) -> CGPoint {
+            CGPoint(x: rect.midX + (x - 12) * unit, y: rect.midY + (y - 12) * unit)
+        }
+        var path = Path()
+        for top: CGFloat in [7, 17] {
+            path.move(to: point(3, top))
+            path.addLine(to: point(5, top + 2))
+            path.addLine(to: point(9, top - 2))
+        }
+        for y: CGFloat in [6, 12, 18] {
+            path.move(to: point(13, y))
+            path.addLine(to: point(21, y))
+        }
+        return path
+    }
+}
+
+/// How many assignments need the PO: the count behind the page's «Cần anh» filter.
+@MainActor
+@Observable
+final class PoseidonWorkCount {
+    private(set) var value = 0
+    private var api: InboxAPI?
+    private var revision = 0
+
+    private struct Reply: Decodable, Sendable {
+        struct Counts: Decodable, Sendable { let can: Int }
+        let counts: Counts
+    }
+
+    func connect(_ api: InboxAPI?) async {
+        self.api = api
+        self.value = 0
+        await self.refresh()
+    }
+
+    /// Keeps the last number when a read fails; a slower, older answer never replaces a newer one.
+    func refresh() async {
+        guard let api else { return }
+        self.revision += 1
+        let version = self.revision
+        guard let reply: Reply = try? await api.pluginAction("lana-taskfollow", "map-count", [:]),
+              version == self.revision else { return }
+        self.value = reply.counts.can
+    }
+
+    /// The plugin announces every change; the page's own state also moves with time,
+    /// so the number is read each minute too.
+    func observe(_ app: NodeAppModel) async {
+        let session = app.operatorSession
+        guard app.isOperatorGatewayConnected, let gatewayID = app.connectedGatewayID,
+              let route = await session.currentRoute(ifGatewayID: gatewayID)
+        else {
+            if !Task.isCancelled { await self.connect(nil) }
+            return
+        }
+        let subscription = await session.makeServerEventSubscription(bufferingNewest: 1) {
+            $0.event == "plugin.lana-taskfollow.changed"
+        }
+        defer { subscription.cancel() }
+        guard !Task.isCancelled else { return }
+        await self.connect(InboxAPI { method, params in
+            try await session.request(method: method, params: params, ifCurrentRoute: route)
+        })
+        await withTaskGroup(of: Void.self) { group in
+            group.addTask {
+                while !Task.isCancelled {
+                    try? await Task.sleep(for: .seconds(60))
+                    if !Task.isCancelled { await self.refresh() }
+                }
+            }
+            for await _ in subscription.events {
+                // Changes come in bursts; only the newest waits while this sleeps.
+                try? await Task.sleep(for: .seconds(2))
+                await self.refresh()
+            }
+            group.cancelAll()
+        }
+    }
+}
+
 struct PoseidonWorkButton: View {
+    /// Assignments that need the PO.
+    let needed: Int
     let open: () -> Void
 
     var body: some View {
         Button(action: self.open) {
             HStack(spacing: 10) {
-                RootSidebarIcon(systemName: "point.3.connected.trianglepath.dotted")
+                PoseidonWorkIcon()
+                    .stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
+                    .frame(width: 22, height: 22)
+                    .overlay(alignment: .topTrailing) { self.badge }
+                    .accessibilityHidden(true)
                 Text(verbatim: "Công việc").font(OpenClawType.subheadMedium)
                 Spacer()
             }
@@ -148,5 +240,19 @@ struct PoseidonWorkButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("Poseidon.Work")
+        .accessibilityValue(Text(verbatim: self.needed > 0 ? "\(self.needed) cần anh" : ""))
+    }
+
+    @ViewBuilder private var badge: some View {
+        if self.needed > 0 {
+            Text(verbatim: self.needed > 99 ? "99+" : "\(self.needed)")
+                .font(OpenClawType.caption2Bold)
+                .foregroundStyle(.white)
+                .padding(.horizontal, 4)
+                .frame(minWidth: 16, minHeight: 16)
+                .background(Color(red: 0.9, green: 0.28, blue: 0.3), in: Capsule())
+                .fixedSize()
+                .offset(x: 11, y: -9)
+        }
     }
 }
