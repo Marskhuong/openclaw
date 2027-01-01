@@ -71,6 +71,11 @@ struct PoseidonWorkTests {
         reply = nil
         await count.refresh()
         #expect(count.value == 4)
+        for can in [6, 0, 2] {
+            reply = #"{"ok":true,"result":{"ok":true,"counts":{"can":\#(can)}}}"#
+            await count.refresh()
+            #expect(count.value == can)
+        }
         await count.connect(nil)
         #expect(count.value == 0)
     }
