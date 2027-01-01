@@ -77,8 +77,7 @@ struct PoseidonInboxRow: View {
     private var header: some View {
         HStack(alignment: .top, spacing: 12) {
             Image(systemName: self.item.symbol)
-                .frame(width: 34, height: 34)
-                .background(OpenClawBrand.surfaceMuted, in: RoundedRectangle(cornerRadius: 10))
+                .inboxKindTile(self.item.kind)
             VStack(alignment: .leading, spacing: 5) {
                 Text(verbatim: self.item.title).font(OpenClawType.headline)
                     .multilineTextAlignment(.leading)

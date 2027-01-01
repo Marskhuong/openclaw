@@ -20,6 +20,14 @@ final class PoseidonInboxSnapshotTests: XCTestCase {
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(OpenClawBrand.textSecondary.opacity(0.24))
         try await self.snapshot(sidebar, name: "menu")
+        let list = PoseidonInboxScreen(inbox: inbox).environment(\.scenePhase, .active)
+        try await self.snapshot(list, name: "kinds-light", style: .light)
+        try await self.snapshot(list, name: "kinds-dark", style: .dark)
+        XCTAssertNotNil(InboxKindColors.forKind("link"))
+        XCTAssertNotNil(InboxKindColors.forKind("photo"))
+        XCTAssertNotNil(InboxKindColors.forKind("audio"))
+        XCTAssertNotNil(InboxKindColors.forKind("note"))
+        XCTAssertNil(InboxKindColors.forKind("file"))
         let row = try XCTUnwrap(inbox.rows.first)
         inbox.toggle(row.id)
         let screen = PoseidonInboxScreen(inbox: inbox).environment(\.scenePhase, .active)
@@ -36,9 +44,12 @@ final class PoseidonInboxSnapshotTests: XCTestCase {
         XCTAssertEqual(inbox.past.filter(inbox.outcome.matches).count, 1)
     }
 
-    private func snapshot(_ view: some View, name: String) async throws {
+    private func snapshot(
+        _ view: some View, name: String, style: UIUserInterfaceStyle = .unspecified) async throws
+    {
         let scene = try XCTUnwrap(UIApplication.shared.connectedScenes.compactMap { $0 as? UIWindowScene }.first)
         let window = UIWindow(windowScene: scene)
+        window.overrideUserInterfaceStyle = style
         window.rootViewController = UIHostingController(rootView: view)
         window.isHidden = false
         defer {
