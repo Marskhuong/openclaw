@@ -973,7 +973,10 @@ struct AuthenticatedControlUIWebView: UIViewRepresentable {
                 deviceSettingsBridge, contentWorld: .page, name: IOSDeviceSettingsBridge.messageHandlerName)
         }
         PoseidonThreadHandler.attach(
-            to: configuration.userContentController, url: self.url, open: context.environment.poseidonOpenThread)
+            to: configuration.userContentController,
+            url: self.url,
+            open: context.environment.poseidonOpenThread,
+            detail: context.environment.poseidonWorkDetail)
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.attachNativeAuthDocument(to: webView)
@@ -986,7 +989,7 @@ struct AuthenticatedControlUIWebView: UIViewRepresentable {
         webView.isOpaque = true
         webView.backgroundColor = .black
         webView.allowsLinkPreview = false
-        webView.allowsBackForwardNavigationGestures = true
+        webView.allowsBackForwardNavigationGestures = context.environment.poseidonWorkDetail == nil
 
         let scrollView = webView.scrollView
         scrollView.backgroundColor = .black

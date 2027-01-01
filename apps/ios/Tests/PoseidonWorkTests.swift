@@ -47,6 +47,30 @@ struct PoseidonWorkTests {
         #expect(opened == ["agent:main:dashboard:\(self.id)"])
     }
 
+    @Test func `the app's back button closes the page's panel`() async throws {
+        let origin = try #require(URL(string: "https://gateway.example/plugin"))
+        let detail = PoseidonWorkDetail()
+        let configuration = WKWebViewConfiguration()
+        PoseidonThreadHandler.attach(
+            to: configuration.userContentController, url: origin, open: { _ in }, detail: detail)
+        let web = WKWebView(frame: .zero, configuration: configuration)
+        web.loadHTMLString(
+            """
+            <script>const tell = (v) => webkit.messageHandlers.poseidonDetail.postMessage(v);
+            addEventListener('poseidon-back', () => tell(false)); tell(true); tell('x')</script>
+            """, baseURL: origin)
+        func settle(_ open: Bool) async throws {
+            for _ in 0..<100 where detail.isOpen != open {
+                try await Task.sleep(for: .milliseconds(20))
+            }
+        }
+        try await settle(true)
+        #expect(detail.isOpen)
+        detail.back()
+        try await settle(false)
+        #expect(!detail.isOpen)
+    }
+
     @Test func `other web views get no handler`() async throws {
         let configuration = WKWebViewConfiguration()
         try PoseidonThreadHandler.attach(

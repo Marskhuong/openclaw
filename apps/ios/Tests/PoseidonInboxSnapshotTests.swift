@@ -24,6 +24,14 @@ final class PoseidonInboxSnapshotTests: XCTestCase {
             Data(#"{"ok":true,"result":{"counts":{"can":64}}}"#.utf8)
         })
         try await self.snapshot(sidebar, name: "menu")
+        let detail = PoseidonWorkDetail()
+        detail.show(true, in: nil)
+        let headers = VStack {
+            PoseidonWorkHeader(detail: PoseidonWorkDetail()) {}
+            PoseidonWorkHeader(detail: detail) {}
+            Spacer()
+        }
+        try await self.snapshot(headers, name: "work-headers")
         let list = PoseidonInboxScreen(inbox: inbox).environment(app).environment(\.scenePhase, .active)
         try await self.snapshot(list, name: "kinds-light", style: .light)
         try await self.snapshot(list, name: "kinds-dark", style: .dark)

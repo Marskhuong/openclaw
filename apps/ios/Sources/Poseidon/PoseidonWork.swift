@@ -26,54 +26,81 @@ enum PoseidonWork {
     }
 }
 
-/// Takes `poseidonOpenThread` messages from the top page of this Gateway only.
+/// The page's panel of one work: while it is open, the app's own header holds the way back to the list.
+@MainActor
+@Observable
+final class PoseidonWorkDetail {
+    private(set) var isOpen = false
+    @ObservationIgnored private weak var page: WKWebView?
+
+    func show(_ open: Bool, in page: WKWebView?) {
+        self.page = page
+        self.isOpen = open
+    }
+
+    func back() {
+        self.page?.evaluateJavaScript("window.dispatchEvent(new Event('poseidon-back'))")
+    }
+}
+
+/// Takes `poseidonOpenThread` and `poseidonDetail` messages from the top page of this Gateway only.
 @MainActor
 final class PoseidonThreadHandler: NSObject, WKScriptMessageHandler {
     static let name = "poseidonOpenThread"
+    static let detailName = "poseidonDetail"
     private let origin: GatewayTLSAuthority
     private let open: @MainActor (String) -> Void
+    private let detail: PoseidonWorkDetail?
 
-    private init(origin: GatewayTLSAuthority, open: @escaping @MainActor (String) -> Void) {
+    private init(
+        origin: GatewayTLSAuthority,
+        open: @escaping @MainActor (String) -> Void,
+        detail: PoseidonWorkDetail?)
+    {
         self.origin = origin
         self.open = open
+        self.detail = detail
     }
 
     /// Does nothing on the web views that were not given a way to open threads.
-    static func attach(to controller: WKUserContentController, url: URL, open: (@MainActor (String) -> Void)?) {
+    static func attach(
+        to controller: WKUserContentController,
+        url: URL,
+        open: (@MainActor (String) -> Void)?,
+        detail: PoseidonWorkDetail? = nil)
+    {
         guard let open, let origin = GatewayTLSAuthority(url: url) else { return }
-        controller.add(Self(origin: origin, open: open), contentWorld: .page, name: self.name)
+        let handler = Self(origin: origin, open: open, detail: detail)
+        controller.add(handler, contentWorld: .page, name: self.name)
+        if detail != nil { controller.add(handler, contentWorld: .page, name: self.detailName) }
     }
 
     func userContentController(_: WKUserContentController, didReceive message: WKScriptMessage) {
         guard message.frameInfo.isMainFrame, let page = message.frameInfo.request.url,
-              GatewayTLSAuthority(url: page) == self.origin,
-              let link = PoseidonThreadLink(sessionKey: message.body as? String) else { return }
+              GatewayTLSAuthority(url: page) == self.origin else { return }
+        if message.name == Self.detailName {
+            if let open = message.body as? Bool { self.detail?.show(open, in: message.webView) }
+            return
+        }
+        guard let link = PoseidonThreadLink(sessionKey: message.body as? String) else { return }
         self.open(link.sessionKey)
     }
 }
 
 extension EnvironmentValues {
     @Entry var poseidonOpenThread: (@MainActor (String) -> Void)?
+    @Entry var poseidonWorkDetail: PoseidonWorkDetail?
 }
 
 struct PoseidonWorkScreen: View {
     @Environment(NodeAppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
     @State private var failed: Int?
+    @State private var detail = PoseidonWorkDetail()
 
     var body: some View {
         VStack(spacing: 0) {
-            HStack {
-                Text(verbatim: "Công việc").font(OpenClawType.title2)
-                Spacer()
-                Button { self.dismiss() } label: {
-                    Image(systemName: "xmark").frame(width: 36, height: 36)
-                        .background(OpenClawBrand.surfaceMuted, in: Circle())
-                }
-                .accessibilityLabel(Text(verbatim: "Đóng Công việc"))
-            }
-            .padding(.horizontal, 20)
-            .padding(.vertical, 10)
+            PoseidonWorkHeader(detail: self.detail) { self.dismiss() }
             self.page
         }
         .background { OpenClawProBackground() }
@@ -113,6 +140,7 @@ struct PoseidonWorkScreen: View {
                 accessResponseCheck: authorization?.checkResponse,
                 onAccessCookieBoundaryFailure: { self.failed = identity })
                 .id(identity)
+                .environment(\.poseidonWorkDetail, self.detail)
                 .environment(\.poseidonOpenThread) { key in
                     self.app.openChat(sessionKey: key)
                     self.dismiss()
@@ -129,6 +157,46 @@ struct PoseidonWorkScreen: View {
             .padding(24)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
         }
+    }
+}
+
+/// One line: the title, or the way back while a work's panel is open; the page's own close button at the right.
+struct PoseidonWorkHeader: View {
+    let detail: PoseidonWorkDetail
+    let close: () -> Void
+
+    var body: some View {
+        HStack {
+            if self.detail.isOpen {
+                Button { self.detail.back() } label: {
+                    HStack(spacing: 6) {
+                        Image(systemName: "chevron.left")
+                        Text(verbatim: "Công việc")
+                    }
+                    .font(OpenClawType.headline)
+                    .frame(minWidth: 44, minHeight: 44, alignment: .leading)
+                    .padding(.trailing, 16)
+                    .contentShape(Rectangle())
+                }
+                .foregroundStyle(OpenClawBrand.accent)
+                .accessibilityLabel(Text(verbatim: "Về danh sách Công việc"))
+                .accessibilityIdentifier("Poseidon.Work.Back")
+            } else {
+                Text(verbatim: "Công việc").font(OpenClawType.title2)
+            }
+            Spacer()
+            Button(action: self.close) {
+                Image(systemName: "xmark").frame(width: 36, height: 36)
+                    .background(OpenClawBrand.surfaceMuted, in: Circle())
+                    .frame(width: 44, height: 44)
+                    .contentShape(Rectangle())
+            }
+            .accessibilityLabel(Text(verbatim: "Đóng Công việc"))
+        }
+        .frame(minHeight: 44)
+        .padding(.leading, 20)
+        .padding(.trailing, 16)
+        .padding(.vertical, 6)
     }
 }
 
@@ -229,7 +297,7 @@ struct PoseidonWorkButton: View {
                 PoseidonWorkIcon()
                     .stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
                     .frame(width: 22, height: 22)
-                    .overlay(alignment: .topTrailing) { self.badge }
+                    .overlay(alignment: .topTrailing) { PoseidonCountBadge(number: self.needed) }
                     .accessibilityHidden(true)
                 Text(verbatim: "Công việc").font(OpenClawType.subheadMedium)
                 Spacer()
@@ -242,10 +310,15 @@ struct PoseidonWorkButton: View {
         .accessibilityIdentifier("Poseidon.Work")
         .accessibilityValue(Text(verbatim: self.needed > 0 ? "\(self.needed) cần anh" : ""))
     }
+}
 
-    @ViewBuilder private var badge: some View {
-        if self.needed > 0 {
-            Text(verbatim: self.needed > 99 ? "99+" : "\(self.needed)")
+/// The red number on a sidebar icon, one look for Inbox and Công việc; nothing at zero.
+struct PoseidonCountBadge: View {
+    let number: Int
+
+    var body: some View {
+        if self.number > 0 {
+            Text(verbatim: self.number > 99 ? "99+" : "\(self.number)")
                 .font(OpenClawType.caption2Bold)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 4)

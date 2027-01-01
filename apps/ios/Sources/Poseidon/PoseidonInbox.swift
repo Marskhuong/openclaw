@@ -161,16 +161,9 @@ struct PoseidonInboxButton: View {
         } label: {
             HStack(spacing: 10) {
                 RootSidebarIcon(systemName: "tray")
+                    .overlay(alignment: .topTrailing) { PoseidonCountBadge(number: self.inbox.count ?? 0) }
                 Text(verbatim: "Inbox").font(OpenClawType.subheadMedium)
                 Spacer()
-                if let count = self.inbox.count {
-                    Text(verbatim: "\(count)")
-                        .font(OpenClawType.captionBold)
-                        .foregroundStyle(OpenClawBrand.prominentForeground)
-                        .padding(.horizontal, 7)
-                        .frame(minWidth: 22, minHeight: 22)
-                        .background(OpenClawBrand.prominentFill, in: Capsule())
-                }
             }
             .frame(maxWidth: .infinity, minHeight: 44, alignment: .leading)
             .padding(.horizontal, 10)
@@ -178,6 +171,7 @@ struct PoseidonInboxButton: View {
         }
         .buttonStyle(.plain)
         .accessibilityIdentifier("Poseidon.Inbox")
+        .accessibilityValue(Text(verbatim: (self.inbox.count ?? 0) > 0 ? "\(self.inbox.count ?? 0) cần xử lý" : ""))
         .task(id: self.visible) {
             if self.visible {
                 await self.inbox.refresh()
