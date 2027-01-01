@@ -153,7 +153,7 @@ struct PoseidonTickTickButton: View {
         Button(action: self.open) {
             HStack(spacing: 10) {
                 RootSidebarIcon(systemName: "checkmark.circle")
-                    .overlay(alignment: .topTrailing) { PoseidonCountBadge(number: self.today) }
+                    .poseidonCount(self.today)
                 Text(verbatim: "TickTick").font(OpenClawType.subheadMedium)
                 Spacer()
             }

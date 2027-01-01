@@ -172,7 +172,7 @@ struct PoseidonInboxButton: View {
         } label: {
             HStack(spacing: 10) {
                 RootSidebarIcon(systemName: "tray")
-                    .overlay(alignment: .topTrailing) { PoseidonCountBadge(number: self.inbox.count ?? 0) }
+                    .poseidonCount(self.inbox.count ?? 0)
                 Text(verbatim: "Inbox").font(OpenClawType.subheadMedium)
                 Spacer()
             }

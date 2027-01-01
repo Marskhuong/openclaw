@@ -305,7 +305,7 @@ struct PoseidonWorkButton: View {
                 PoseidonWorkIcon()
                     .stroke(style: StrokeStyle(lineWidth: 1.8, lineCap: .round, lineJoin: .round))
                     .frame(width: 22, height: 22)
-                    .overlay(alignment: .topTrailing) { PoseidonCountBadge(number: self.needed) }
+                    .poseidonCount(self.needed)
                     .accessibilityHidden(true)
                 Text(verbatim: "Công việc").font(OpenClawType.subheadMedium)
                 Spacer()
@@ -321,19 +321,29 @@ struct PoseidonWorkButton: View {
 }
 
 /// The red number on a sidebar icon, one look for every row; nothing at zero.
+/// Its size is fixed, as the icons' is, and every digit is equally wide: more digits only make it longer.
 struct PoseidonCountBadge: View {
     let number: Int
 
+    private static let font = Font(UIFont.monospacedDigitSystemFont(ofSize: 11, weight: .bold))
+
     var body: some View {
         if self.number > 0 {
-            Text(verbatim: self.number > 99 ? "99+" : "\(self.number)")
-                .font(OpenClawType.caption2Bold)
+            Text(verbatim: self.number > 999 ? "999+" : "\(self.number)")
+                .font(Self.font)
                 .foregroundStyle(.white)
                 .padding(.horizontal, 4)
-                .frame(minWidth: 16, minHeight: 16)
+                .frame(minWidth: 16)
+                .frame(height: 16)
                 .background(Color(red: 0.9, green: 0.28, blue: 0.3), in: Capsule())
                 .fixedSize()
-                .offset(x: 11, y: -9)
         }
+    }
+}
+
+extension View {
+    /// Puts the number on a 22 pt sidebar icon, at the same place on every row.
+    func poseidonCount(_ number: Int) -> some View {
+        self.overlay(alignment: .topTrailing) { PoseidonCountBadge(number: number).offset(x: 11, y: -9) }
     }
 }
