@@ -1,7 +1,9 @@
 import AVFAudio
+import OpenClawKit
 import SwiftUI
 
 struct PoseidonInboxRow: View {
+    @Environment(NodeAppModel.self) private var app
     let inbox: PoseidonInbox
     @Bindable var row: InboxEntry
     @State private var customDate = false
@@ -21,6 +23,12 @@ struct PoseidonInboxRow: View {
         self.row.item
     }
 
+    /// A work sent back from «Công việc» links to its thread, which opens in the app's own chat.
+    private var thread: PoseidonThreadLink? {
+        guard let text = self.item.url, let url = URL(string: text) else { return nil }
+        return PoseidonWork.thread(in: url, gateway: PoseidonWork.url(config: self.app.activeGatewayConnectConfig))
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             Button {
@@ -38,7 +46,7 @@ struct PoseidonInboxRow: View {
                 InboxFlow {
                     ForEach(self.row.actions) { action in
                         self.actionButton(action)
-                        if action == .link, self.item.url != nil { self.viewButton }
+                        if action == .link, self.item.url != nil, self.thread == nil { self.viewButton }
                     }
                 }
                 .disabled(self.row.busy)
@@ -249,6 +257,11 @@ struct PoseidonInboxRow: View {
     private func open(_ action: InboxAction) async {
         await self.row.perform(in: self.inbox) {
             if action == .link {
+                if let thread = self.thread {
+                    self.app.openChat(sessionKey: thread.sessionKey)
+                    self.inbox.presented = false
+                    return
+                }
                 guard let text = self.item.url, let url = URL(string: text),
                       ["https", "http"].contains(url.scheme?.lowercased() ?? ""), url.host != nil,
                       await UIApplication.shared.open(url) else { throw InboxError(message: "Không mở được link.") }

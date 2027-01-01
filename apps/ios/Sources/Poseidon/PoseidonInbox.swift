@@ -8,6 +8,9 @@ final class PoseidonInbox {
         didSet { if !self.presented { self.viewer.stop() } }
     }
 
+    /// The «Công việc» page, opened from the row under Inbox.
+    var work = false
+
     var history = false {
         didSet { if self.history { self.viewer.stop() } }
     }
@@ -120,6 +123,7 @@ struct PoseidonInboxHost: ViewModifier {
             .fullScreenCover(isPresented: self.$inbox.presented) {
                 PoseidonInboxScreen(inbox: self.inbox)
             }
+            .fullScreenCover(isPresented: self.$inbox.work) { PoseidonWorkScreen() }
             .task(id: identity) { await self.inbox.observe(self.app) }
             .onChange(of: self.phase) { _, phase in
                 if phase == .active { Task { await self.inbox.refresh() } }
@@ -133,6 +137,16 @@ struct PoseidonInboxButton: View {
     let close: () -> Void
 
     var body: some View {
+        VStack(alignment: .leading, spacing: 2) {
+            self.inboxRow
+            PoseidonWorkButton {
+                self.close()
+                self.inbox.work = true
+            }
+        }
+    }
+
+    private var inboxRow: some View {
         Button {
             self.close()
             self.inbox.history = false

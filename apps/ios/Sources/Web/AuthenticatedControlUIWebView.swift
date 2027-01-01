@@ -972,6 +972,8 @@ struct AuthenticatedControlUIWebView: UIViewRepresentable {
             configuration.userContentController.addScriptMessageHandler(
                 deviceSettingsBridge, contentWorld: .page, name: IOSDeviceSettingsBridge.messageHandlerName)
         }
+        PoseidonThreadHandler.attach(
+            to: configuration.userContentController, url: self.url, open: context.environment.poseidonOpenThread)
 
         let webView = WKWebView(frame: .zero, configuration: configuration)
         context.coordinator.attachNativeAuthDocument(to: webView)
