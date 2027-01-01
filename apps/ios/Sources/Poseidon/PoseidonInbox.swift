@@ -12,6 +12,10 @@ final class PoseidonInbox {
     var work = false
     let workCount = PoseidonWorkCount()
 
+    /// The TickTick page, opened from the row under «Công việc», and the number on its icon.
+    var ticktick = false
+    let ticktickCount = PoseidonTickTickCount()
+
     var history = false {
         didSet { if self.history { self.viewer.stop() } }
     }
@@ -125,12 +129,15 @@ struct PoseidonInboxHost: ViewModifier {
                 PoseidonInboxScreen(inbox: self.inbox)
             }
             .fullScreenCover(isPresented: self.$inbox.work) { PoseidonWorkScreen() }
+            .fullScreenCover(isPresented: self.$inbox.ticktick) { PoseidonTickTickScreen() }
             .task(id: identity) { await self.inbox.observe(self.app) }
             .task(id: identity) { await self.inbox.workCount.observe(self.app) }
+            .task(id: identity) { await self.inbox.ticktickCount.observe(self.app) }
             .onChange(of: self.phase) { _, phase in
                 if phase == .active {
                     Task { await self.inbox.refresh() }
                     Task { await self.inbox.workCount.refresh() }
+                    Task { await self.inbox.ticktickCount.refresh() }
                 }
             }
     }
@@ -147,6 +154,10 @@ struct PoseidonInboxButton: View {
             PoseidonWorkButton(needed: self.inbox.workCount.value) {
                 self.close()
                 self.inbox.work = true
+            }
+            PoseidonTickTickButton(today: self.inbox.ticktickCount.value) {
+                self.close()
+                self.inbox.ticktick = true
             }
         }
     }
@@ -176,6 +187,7 @@ struct PoseidonInboxButton: View {
             if self.visible {
                 await self.inbox.refresh()
                 await self.inbox.workCount.refresh()
+                await self.inbox.ticktickCount.refresh()
             }
         }
     }

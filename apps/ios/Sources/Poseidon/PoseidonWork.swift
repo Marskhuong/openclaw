@@ -95,25 +95,33 @@ extension EnvironmentValues {
 struct PoseidonWorkScreen: View {
     @Environment(NodeAppModel.self) private var app
     @Environment(\.dismiss) private var dismiss
-    @State private var failed: Int?
     @State private var detail = PoseidonWorkDetail()
 
     var body: some View {
         VStack(spacing: 0) {
             PoseidonWorkHeader(detail: self.detail) { self.dismiss() }
-            self.page
+            PoseidonPluginPage(name: "Công việc", detail: self.detail, address: PoseidonWork.url)
         }
         .background { OpenClawProBackground() }
         .accessibilityIdentifier("Poseidon.Work.Screen")
     }
+}
 
-    /// The same sign-in as upstream's `ControlUIHubScreen`.
-    @ViewBuilder private var page: some View {
+/// A Gateway plugin's page, signed in like upstream's `ControlUIHubScreen`; its threads open in the app.
+struct PoseidonPluginPage: View {
+    @Environment(NodeAppModel.self) private var app
+    @Environment(\.dismiss) private var dismiss
+    @State private var failed: Int?
+    let name: String
+    var detail: PoseidonWorkDetail?
+    let address: @MainActor (GatewayConnectConfig?) -> URL?
+
+    var body: some View {
         let config = self.app.activeGatewayConnectConfig
         let token = AuthenticatedControlUI.storedOperatorToken(config: config)
         let native = IOSDashboardNativeGatewayAuthProvider(appModel: self.app, config: config)
         let authorization = config?.ingressAuthorization
-        let url = PoseidonWork.url(config: config)
+        let url = self.address(config)
         let identity = AuthenticatedControlUI.webContentIdentity(
             config: config, storedOperatorToken: token, authorizationRevision: authorization?.revision)
         let cookie = AuthenticatedControlUI.dashboardAccessCookieAdmission(
@@ -148,7 +156,7 @@ struct PoseidonWorkScreen: View {
                 .ignoresSafeArea(.container, edges: .bottom)
         } else {
             VStack(spacing: 12) {
-                Text(verbatim: "Chưa mở được trang Công việc. Kiểm tra kết nối với Gateway.")
+                Text(verbatim: "Chưa mở được trang \(self.name). Kiểm tra kết nối với Gateway.")
                     .font(OpenClawType.subhead).multilineTextAlignment(.center)
                 Button { self.failed = nil } label: {
                     Text(verbatim: "Thử lại").font(OpenClawType.subheadSemiBold)
@@ -312,7 +320,7 @@ struct PoseidonWorkButton: View {
     }
 }
 
-/// The red number on a sidebar icon, one look for Inbox and Công việc; nothing at zero.
+/// The red number on a sidebar icon, one look for every row; nothing at zero.
 struct PoseidonCountBadge: View {
     let number: Int
 

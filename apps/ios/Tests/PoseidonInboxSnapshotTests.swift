@@ -23,6 +23,9 @@ final class PoseidonInboxSnapshotTests: XCTestCase {
         await inbox.workCount.connect(InboxAPI { _, _ in
             Data(#"{"ok":true,"result":{"counts":{"can":64}}}"#.utf8)
         })
+        await inbox.ticktickCount.connect(InboxAPI { _, _ in
+            Data(#"{"ok":true,"result":{"count":2,"at":1,"now":1,"sessionKey":"x","calls":[]}}"#.utf8)
+        })
         try await self.snapshot(sidebar, name: "menu")
         let detail = PoseidonWorkDetail()
         detail.show(true, in: nil)
