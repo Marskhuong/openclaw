@@ -13,6 +13,10 @@ struct PoseidonInboxRow: View {
         self.inbox.expanded == self.row.id
     }
 
+    private var viewing: Bool {
+        self.inbox.viewer.id == self.row.id
+    }
+
     private var item: InboxItem {
         self.row.item
     }
@@ -32,9 +36,17 @@ struct PoseidonInboxRow: View {
                         .textSelection(.enabled)
                 }
                 InboxFlow {
-                    ForEach(self.row.actions) { action in self.actionButton(action) }
+                    ForEach(self.row.actions) { action in
+                        self.actionButton(action)
+                        if action == .link, self.item.url != nil { self.viewButton }
+                    }
                 }
                 .disabled(self.row.busy)
+                if self.viewing {
+                    PoseidonInboxViewerPanel(viewer: self.inbox.viewer, item: self.item) {
+                        Task { await self.open(.link) }
+                    }
+                }
                 if let player = self.player {
                     Button {
                         player.stop()
@@ -107,17 +119,40 @@ struct PoseidonInboxRow: View {
                 self.row.toggle(action)
             }
         } label: {
-            HStack(spacing: 5) {
-                Image(systemName: action.presentation.symbol).imageScale(.small)
-                Text(verbatim: action.presentation.label).font(OpenClawType.footnoteMedium)
-            }
-            .foregroundStyle(action == .discard ? OpenClawBrand.danger : OpenClawBrand.textStrong)
-            .padding(.horizontal, 10)
-            .frame(minHeight: 40)
-            .background(self.row.panel == action ? OpenClawBrand.selection : .clear, in: .rect(cornerRadius: 10))
-            .overlay { RoundedRectangle(cornerRadius: 10).stroke(OpenClawBrand.border) }
-            .contentShape(Rectangle())
+            self.actionLabel(
+                action.presentation.label,
+                symbol: action.presentation.symbol,
+                color: action == .discard ? OpenClawBrand.danger : OpenClawBrand.textStrong,
+                selected: self.row.panel == action)
         }
+    }
+
+    private var viewButton: some View {
+        Button {
+            if self.viewing {
+                self.inbox.viewer.stop()
+            } else {
+                self.stopAudio()
+                self.inbox.viewer.start(self.row)
+            }
+        } label: {
+            self.actionLabel(
+                "Xem tại đây", symbol: "play.rectangle", color: OpenClawBrand.textStrong, selected: self.viewing)
+        }
+        .accessibilityAddTraits(self.viewing ? .isSelected : [])
+    }
+
+    private func actionLabel(_ title: String, symbol: String, color: Color, selected: Bool) -> some View {
+        HStack(spacing: 5) {
+            Image(systemName: symbol).imageScale(.small)
+            Text(verbatim: title).font(OpenClawType.footnoteMedium)
+        }
+        .foregroundStyle(color)
+        .padding(.horizontal, 10)
+        .frame(minHeight: 40)
+        .background(selected ? OpenClawBrand.selection : .clear, in: .rect(cornerRadius: 10))
+        .overlay { RoundedRectangle(cornerRadius: 10).stroke(OpenClawBrand.border) }
+        .contentShape(Rectangle())
     }
 
     @ViewBuilder private var panel: some View {
@@ -219,6 +254,7 @@ struct PoseidonInboxRow: View {
                       await UIApplication.shared.open(url) else { throw InboxError(message: "Không mở được link.") }
                 return
             }
+            self.inbox.viewer.stop() // one thing plays at a time
             let data = try await self.row.media(action)
             guard self.expanded, self.inbox.presented else { return }
             if action == .photo {

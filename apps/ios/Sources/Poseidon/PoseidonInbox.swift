@@ -4,11 +4,24 @@ import SwiftUI
 @MainActor
 @Observable
 final class PoseidonInbox {
-    var presented = false
-    var history = false
-    var kind = InboxKind.all
+    var presented = false {
+        didSet { if !self.presented { self.viewer.stop() } }
+    }
+
+    var history = false {
+        didSet { if self.history { self.viewer.stop() } }
+    }
+
+    var kind = InboxKind.all {
+        didSet { self.keepViewer() }
+    }
+
     var outcome = InboxOutcome.all
-    var expanded: String?
+    var expanded: String? {
+        didSet { self.keepViewer() }
+    }
+
+    let viewer = InboxViewer()
     private(set) var count: Int?
     private(set) var rows: [InboxEntry] = []
     private(set) var past: [InboxHistoryRow] = []
@@ -19,6 +32,13 @@ final class PoseidonInbox {
 
     func toggle(_ id: String) {
         self.expanded = self.expanded == id ? nil : id
+    }
+
+    /// The player belongs to the open row: it stops when that row is collapsed, left, filtered out or gone.
+    private func keepViewer() {
+        guard let id = self.viewer.id else { return }
+        let shown = self.rows.contains { $0.id == id && self.kind.matches($0.item) }
+        if self.expanded != id || !shown { self.viewer.stop() }
     }
 
     func connect(_ api: InboxAPI?) async {
@@ -79,6 +99,7 @@ final class PoseidonInbox {
                     return entry
                 }
                 if !self.rows.contains(where: { $0.id == self.expanded }) { self.expanded = nil }
+                self.keepViewer()
             }
             self.error = nil
         } catch {

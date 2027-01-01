@@ -35,6 +35,12 @@ final class InboxFixture {
     static let confirmation = #"""
     {"questions":[{"id":"confirm","sessionKey":"agent:main:inbox-abc123def0","createdAtMs":1,"expiresAtMs":4102444800000,"status":"pending","questions":[{"questionId":"confirm_ticket","header":"Xác nhận","question":"Tạo task TickTick “Xem triển lãm” vào thứ Bảy?","options":[{"label":"OK"},{"label":"Hủy"}]}]}]}
     """#
+    static let youtube = #"{"provider":"youtube","kind":"video","src":"https://www.youtube-nocookie.com/embed/aqz-KE-bpKQ?playsinline=1&rel=0&enablejsapi=1","portrait":false}"#
+    static func viewer(_ embed: String) -> String {
+        #"{"ok":true,"result":{"embed":\#(embed)}}"#
+    }
+
+    var viewer = #"{"ok":true,"result":{"embed":null,"code":"private","reason":"Nội dung này riêng tư hoặc không cho nhúng, cần mở bằng link."}}"#
     var attachments: [String] = []
     var chatPages: [String] = []
     var workPage = InboxFixture.work
@@ -57,6 +63,7 @@ final class InboxFixture {
                     result = payload["tab"]?.value as? String == "work" ? self.workPage : Self.history
                 case "screen.session":
                     result = #"{"ok":true,"result":{"sessionKey":"agent:main:inbox-abc123def0","label":"Lịch"}}"#
+                case "screen.viewer": result = self.viewer
                 case "screen.attachment":
                     if self.attachments.isEmpty {
                         result = #"{"ok":true,"result":{"tooLarge":true,"bytes":9000000}}"#
