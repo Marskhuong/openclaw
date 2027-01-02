@@ -28,6 +28,20 @@ struct PoseidonResumeTests {
         #expect(app.chatSessionKey == "agent:main:dashboard:other")
     }
 
+    @Test func `a last thread that is gone opens Home`() async {
+        let app = self.connected()
+        app.openChat(sessionKey: "agent:main:dashboard:deleted")
+        let resume = PoseidonResume(), home = app.mainSessionKey
+        resume.leave(app, at: .now - .seconds(60)) // as left before; a start takes the same answer
+        await resume.resume(app, inbox: self.inbox) { nil }
+        resume.leave(app, at: .now - .seconds(60))
+        await resume.resume(app, inbox: self.inbox) { .init(sessionKey: "agent:main:main", ageMs: 30000) }
+        #expect(app.chatSessionKey == home || app.chatSessionKey == "agent:main:main")
+        let fresh = self.connected()
+        await PoseidonResume().resume(fresh, inbox: self.inbox) { .init(sessionKey: "agent:main:main", ageMs: 86_400_000) }
+        #expect(fresh.chatSessionKey == fresh.mainSessionKey || fresh.chatSessionKey == "agent:main:main")
+    }
+
     @Test func `it waits for the Gateway and starts again after a dropped connection`() async throws {
         let app = NodeAppModel(audioAdmissionInitiallyAllowed: false), resume = PoseidonResume()
         let first = Task { await resume.resume(app, inbox: self.inbox) { self.last(0) } }
