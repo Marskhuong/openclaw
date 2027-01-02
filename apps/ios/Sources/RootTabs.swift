@@ -956,6 +956,11 @@ extension RootTabs {
     }
 
     private func setSidebarPresented(_ isPresented: Bool) {
+        // An open drawer covers the composer. As upstream main does: give up the keyboard before SwiftUI turns the
+        // covered chat's interaction off, never inside its render.
+        if isPresented, self.isSidebarDrawerLayout {
+            UIApplication.shared.sendAction(#selector(UIResponder.resignFirstResponder), to: nil, from: nil, for: nil)
+        }
         withAnimation(self.sidebarAnimation) {
             self.sidebarPresentation.isPresented = isPresented
         } completion: {

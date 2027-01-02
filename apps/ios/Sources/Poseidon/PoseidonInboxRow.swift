@@ -83,7 +83,9 @@ struct PoseidonInboxRow: View {
                             icon: { Image(systemName: "stop.circle") }
                     }
                 }
-                self.panel.disabled(self.row.busy)
+                // Never `.disabled` around a text field: with the keyboard up, UIKit gives it up inside SwiftUI's
+                // render and the app can hang for good (watchdog reports of 02/01). Each action checks `busy`.
+                self.panel
                 if self.row.busy { ProgressView().controlSize(.small) }
                 if let error = self.row.error {
                     Text(verbatim: error).font(OpenClawType.footnote).foregroundStyle(OpenClawBrand.danger)

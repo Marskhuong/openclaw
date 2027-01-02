@@ -72,7 +72,7 @@ struct PoseidonInboxDiscussion: View {
                         .foregroundStyle(OpenClawBrand.accent)
                         .frame(minHeight: 36)
                 }
-                .disabled(self.row.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+                .disabled(self.row.busy || self.row.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
             }
         }
         .padding(12)

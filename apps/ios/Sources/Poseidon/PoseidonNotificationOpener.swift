@@ -5,6 +5,9 @@ import UserNotifications
 @MainActor
 enum PoseidonNotificationOpener {
     private static var pending: Task<Void, Never>?
+    private static var latest = UUID()
+    /// A tapped notification is on its way to its thread.
+    private(set) static var isOpening = false
 
     static func isThreadNotification(_ notification: UNNotification) -> Bool {
         PoseidonThreadLink(notificationIdentifier: notification.request.identifier) != nil
@@ -24,7 +27,11 @@ enum PoseidonNotificationOpener {
     {
         guard let link = PoseidonThreadLink(notificationIdentifier: notificationIdentifier) else { return }
         self.pending?.cancel()
+        let tap = UUID()
+        self.latest = tap
+        self.isOpening = true
         self.pending = Task {
+            defer { if self.latest == tap { self.isOpening = false } }
             let deadline = ContinuousClock.now + timeout
             var opened = model()?.openChatRequestID
             while !Task.isCancelled, ContinuousClock.now < deadline {

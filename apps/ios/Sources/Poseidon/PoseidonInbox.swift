@@ -39,6 +39,14 @@ final class PoseidonInbox {
     private var api: InboxAPI?
     private var gateway: String?
 
+    /// The thread the PO last wrote in (PoseidonResume); nil when the Gateway has no answer.
+    func lastThread() async -> PoseidonResume.Last? {
+        for _ in 0..<50 where self.api == nil {
+            guard await (try? Task.sleep(for: .milliseconds(200))) != nil else { return nil }
+        }
+        return try? await self.api?.sessionAction("last", [:])
+    }
+
     func toggle(_ id: String) {
         self.expanded = self.expanded == id ? nil : id
     }
@@ -130,6 +138,7 @@ struct PoseidonInboxHost: ViewModifier {
     @Environment(NodeAppModel.self) private var app
     @Environment(\.scenePhase) private var phase
     @Bindable var inbox: PoseidonInbox
+    @State private var resume = PoseidonResume()
 
     func body(content: Content) -> some View {
         let identity = "\(self.app.operatorAuthorityGeneration):\(self.app.isOperatorGatewayConnected)" +
@@ -143,7 +152,12 @@ struct PoseidonInboxHost: ViewModifier {
             .task(id: identity) { await self.inbox.observe(self.app) }
             .task(id: identity) { await self.inbox.workCount.observe(self.app) }
             .task(id: identity) { await self.inbox.ticktickCount.observe(self.app) }
+            .task(id: "\(identity):\(self.phase == .active)") {
+                guard self.phase == .active else { return }
+                await self.resume.resume(self.app, inbox: self.inbox) { await self.inbox.lastThread() }
+            }
             .onChange(of: self.phase) { _, phase in
+                if phase == .background { self.resume.leave(self.app) }
                 if phase == .active {
                     Task { await self.inbox.refresh() }
                     Task { await self.inbox.workCount.refresh() }
