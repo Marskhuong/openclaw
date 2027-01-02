@@ -424,13 +424,10 @@ suite.define(() => {
 
     const restoredDistance = await distanceFromBottom(thread);
     const restoredAnchor = await readTopTranscriptAnchor(thread);
-    expect(restoredAnchor?.key).toBe(storedAnchor?.key);
-    expect(
-      Math.abs((restoredAnchor?.offset ?? 0) - (storedAnchor?.offset ?? 0)),
-      JSON.stringify({ restoredAnchor, storedAnchor }),
-    ).toBeLessThanOrEqual(2);
-    expect(restoredDistance).toBeGreaterThan(8);
-    await finishReadingReturn(true);
+    // Poseidon: a chat opened again starts at its newest message, not at the reader's old place.
+    expect(restoredAnchor?.key).not.toBe(storedAnchor?.key);
+    expect(restoredDistance).toBeLessThanOrEqual(8);
+    await finishReadingReturn(false);
 
     const historyRequestsBeforeEndReturn = (await gateway.getRequests("chat.history")).length;
     const finishEndReturn = await watchNavigationFollowIntent(page, sessionB);

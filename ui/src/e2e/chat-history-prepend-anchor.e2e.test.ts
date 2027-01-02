@@ -510,12 +510,8 @@ suite.define(() => {
           await waitForChatScrollIdle(page);
           const reader = await captureTopVisibleVirtualRow(thread);
           await roundTrip();
-          const restored = await position();
-          expect(restored).toMatchObject({ locked: true, reading: true });
-          const restoredReader = await captureTopVisibleVirtualRow(thread);
-          expect(restoredReader.key).toBe(reader.key);
-          expect(Math.abs(restoredReader.viewportTop - reader.viewportTop)).toBeLessThanOrEqual(2);
-          await page.getByRole("button", { name: "Scroll to latest", exact: true }).click();
+          // Poseidon: a chat opened again starts at its newest message, not at the reader's old place.
+          expect((await captureTopVisibleVirtualRow(thread)).key).not.toBe(reader.key);
           await expect.poll(async () => (await position()).distance).toBeLessThanOrEqual(8);
           expect(await position()).toMatchObject({ locked: false, reading: false });
         },

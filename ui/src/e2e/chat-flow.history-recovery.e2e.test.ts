@@ -396,7 +396,10 @@ suite.define(() => {
     });
 
     await sessionB.click();
-    await page.getByText(/^older retained message 1\n/).waitFor(wait);
+    // Poseidon: a chat opened again starts at its newest message, not at the reader's old place.
+    await expect
+      .poll(() => thread.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight))
+      .toBeLessThanOrEqual(8);
     await new Promise<void>((resolve) => {
       setTimeout(resolve, 800);
     });

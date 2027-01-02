@@ -494,9 +494,11 @@ suite.define(() => {
           const inner = pane?.querySelector<HTMLElement>(".chat-thread-inner");
           return inner && getComputedStyle(inner).visibility !== "hidden";
         });
-        const restored = await captureTopVisibleVirtualRow(scroller);
-        expect(restored.key).toBe(reader.key);
-        expect(Math.abs(restored.viewportTop - reader.viewportTop)).toBeLessThanOrEqual(1);
+        // Poseidon: a chat opened again starts at its newest message, not at the reader's old place.
+        await expect
+          .poll(() => scroller.evaluate((e) => e.scrollHeight - e.scrollTop - e.clientHeight))
+          .toBeLessThanOrEqual(8);
+        expect((await captureTopVisibleVirtualRow(scroller)).key).not.toBe(reader.key);
       },
     );
   });
