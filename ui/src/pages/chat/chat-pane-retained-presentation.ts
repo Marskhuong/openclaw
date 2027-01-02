@@ -590,6 +590,10 @@ export abstract class ChatPaneRetainedPresentation extends ChatPaneBoard {
       this.activateComposerPresentation();
       this.syncActiveBindings();
       const state = this.state;
+      // Poseidon: opening a chat again shows its newest message; a link to one message keeps its target.
+      if (state && !this.routeMessageId) {
+        state.scrollToBottom();
+      }
       if (state) {
         this.unreadPatchGuard.beginActivation(state.sessionKey);
         void refreshChatMetadata(state);

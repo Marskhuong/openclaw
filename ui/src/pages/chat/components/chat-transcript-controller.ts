@@ -1,9 +1,5 @@
 import { areUiSessionKeysEquivalent } from "../../../lib/sessions/session-key.ts";
-import {
-  getChatSessionScrollPosition,
-  saveChatSessionScrollPosition,
-  type ChatScrollToEndOptions,
-} from "../scroll.ts";
+import { saveChatSessionScrollPosition, type ChatScrollToEndOptions } from "../scroll.ts";
 import type { SearchTablePans } from "./chat-search-table-pans.ts";
 import type { ChatSessionScrollPosition } from "./chat-transcript-scroll-events.ts";
 import type {
@@ -43,14 +39,11 @@ export function createChatTranscript(
       if (!sessionVirtualizer || !areUiSessionKeysEquivalent(activeSessionKey, sessionKey)) {
         sessionVirtualizer?.dispose();
         const paneId = scrollPaneId();
-        const savedPosition = getChatSessionScrollPosition(paneId, sessionKey);
-        const initialOffset = savedPosition?.anchorToEnd
-          ? null
-          : (savedPosition?.scrollTop ?? null);
         activeSessionKey = sessionKey;
         sessionVirtualizer = new ChatSessionVirtualizerHost(
           publish,
-          initialOffset,
+          // Poseidon: opening a chat starts at its newest message, not where it was last read.
+          null,
           (position) => saveChatSessionScrollPosition(paneId, sessionKey, position),
           callbacks,
         );

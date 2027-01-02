@@ -676,6 +676,9 @@ extension OpenClawChatView {
         .onChange(of: self.viewModel.currentSessionTarget) { _, _ in
             self.resetTranscriptSession()
         }
+        .onReceive(NotificationCenter.default.publisher(for: PoseidonOpenLatest.name, object: self.viewModel)) { _ in
+            self.jumpToLatest()
+        }
         .onDisappear {
             self.isOnScreen = false
             #if os(iOS)
@@ -1436,19 +1439,23 @@ extension OpenClawChatView {
         return false
     }
 
+    private func jumpToLatest() {
+        self.isSearchPresented = false
+        self.searchMessageID = nil
+        self.scroll.followTarget = .latest
+        self.scroll.hasNewerContentBelow = false
+        #if os(iOS)
+        self.scroll.releaseHistory()
+        self.scroll.isUserScrolling = false
+        self.scroll.readingPosition.jumpToLatest()
+        #else
+        self.moveScrollPosition(to: self.scrollerBottomID)
+        #endif
+    }
+
     private var jumpToLatestButton: some View {
         Button {
-            self.isSearchPresented = false
-            self.searchMessageID = nil
-            self.scroll.followTarget = .latest
-            self.scroll.hasNewerContentBelow = false
-            #if os(iOS)
-            self.scroll.releaseHistory()
-            self.scroll.isUserScrolling = false
-            self.scroll.readingPosition.jumpToLatest()
-            #else
-            self.moveScrollPosition(to: self.scrollerBottomID)
-            #endif
+            self.jumpToLatest()
         } label: {
             ChatJumpToLatestLabel()
         }

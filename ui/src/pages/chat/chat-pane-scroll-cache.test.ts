@@ -69,37 +69,18 @@ async function mountSession(paneId: string, sessionKey: string) {
   };
 }
 
-it("restores each physical pane's reader after visiting nine retained sessions", async () => {
+// Poseidon: a chat opens at its newest message, wherever it was last read.
+it("opens a chat at its end after the reader left it higher up", async () => {
   let clock = 0;
   vi.spyOn(performance, "now").mockImplementation(() => (clock += 20));
-  const firstSession = "agent:main:scroll-cache-0";
-  const positions = [
-    { paneId: "scroll-main", offset: 420 },
-    { paneId: "scroll-detail", offset: 840 },
-  ];
-  for (const { paneId, offset } of positions) {
-    const { thread, dispose } = await mountSession(paneId, firstSession);
-    thread.scrollTop = offset;
-    thread.dispatchEvent(new Event("scroll"));
-    dispose();
-  }
-  for (const { paneId, offset } of positions) {
-    const { thread, dispose } = await mountSession(paneId, firstSession);
-    expect(thread.scrollTop).toBe(offset);
-    dispose();
-  }
-  for (let index = 1; index < 9; index++) {
-    const { thread, dispose } = await mountSession(
-      "scroll-main",
-      `agent:main:scroll-cache-${index}`,
-    );
-    thread.scrollTop = 200;
-    thread.dispatchEvent(new Event("scroll"));
-    dispose();
-  }
-  for (const { paneId, offset } of positions) {
-    const { thread, dispose } = await mountSession(paneId, firstSession);
-    expect.soft(thread.scrollTop).toBe(offset);
-    dispose();
+  const sessionKey = "agent:main:scroll-cache-0";
+  for (const paneId of ["scroll-main", "scroll-detail"]) {
+    for (let visit = 0; visit < 2; visit++) {
+      const { thread, dispose } = await mountSession(paneId, sessionKey);
+      expect(thread.scrollTop).toBe(2_400);
+      thread.scrollTop = 420;
+      thread.dispatchEvent(new Event("scroll"));
+      dispose();
+    }
   }
 });

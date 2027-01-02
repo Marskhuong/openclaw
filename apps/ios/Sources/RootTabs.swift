@@ -837,7 +837,7 @@ extension RootTabs {
     private func selectSidebarSession(_ session: OpenClawChatSessionEntry) {
         switch Self.sidebarPresentation(for: session) {
         case .chat:
-            self.appModel.openChat(sessionKey: session.key, preview: session)
+            self.appModel.openPickedChat(sessionKey: session.key, preview: session)
             self.selectSidebarDestination(.chat)
         case .dashboard:
             self.presentedSheet = .sessionDashboard(

@@ -798,7 +798,7 @@ struct CommandSessionsScreen: View {
     }
 
     private func openSessionKey(_ key: String, preview: OpenClawChatSessionEntry? = nil) {
-        self.appModel.openChat(sessionKey: key, preview: preview)
+        self.appModel.openPickedChat(sessionKey: key, preview: preview)
         self.dismiss()
         self.openChat()
     }
