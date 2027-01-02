@@ -379,7 +379,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 self.finishLaunchingWithCredentials(launchPlan: launchPlan)
                 self.credentialsReady = true
-                if self.pendingDashboardOpen {
+                if self.pendingDashboardOpen || PoseidonLaunch.opensDashboard(launchPlan) {
                     self.pendingDashboardOpen = false
                     self.openDashboardAction()
                 }

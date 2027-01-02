@@ -5,9 +5,12 @@ import OpenClawKit
 @MainActor
 enum PoseidonNotificationOpener {
     private static var latestClick = UUID()
+    /// A click opened a thread since the app started: the start itself must not raise another page over it.
+    private(set) static var wasClicked = false
 
     static func open(notificationIdentifier: String) {
         guard let link = PoseidonThreadLink(notificationIdentifier: notificationIdentifier) else { return }
+        self.wasClicked = true
         guard !AppStateStore.shared.nativeExperienceEnabled,
               let path = WebChatRoute.dashboardPath(sessionKey: link.sessionKey, agentID: nil)
         else {
