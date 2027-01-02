@@ -263,6 +263,9 @@ enum ChatDictationActions {
                 return
             } catch {
                 guard !Task.isCancelled else { return }
+                if let stopped = error as? PoseidonDictationStopped {
+                    viewModel.appendDictationTranscript(stopped.words, for: session)
+                }
                 viewModel.setDictationError(error, for: session)
             }
         }

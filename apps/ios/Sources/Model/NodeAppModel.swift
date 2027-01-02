@@ -878,7 +878,8 @@ final class NodeAppModel {
         guard let captureId = self.chatDictationCaptureId else {
             return self.isChatDictationPending ? .starting : .idle
         }
-        guard self.talkMode.isActivePushToTalkCapture(captureId) else { return .processing }
+        guard self.talkMode.isActivePushToTalkCapture(captureId), !self.talkMode.isFinishingDictation
+        else { return .processing }
         return self.talkMode.isListening ? .listening : .starting
     }
 
@@ -3239,6 +3240,8 @@ final class NodeAppModel {
         guard !self.isChatDictationPending, self.chatDictationCaptureId == nil else { return nil }
         self.isChatDictationPending = true
         defer { self.isChatDictationPending = false }
+        // One microphone: dictating ends a voice chat that is still on, instead of being refused by it.
+        if self.talkMode.isEnabled { self.setTalkEnabled(false) }
 
         let commandEpoch = self.chatDictationCommandEpoch
         var reservedCaptureId: String?
@@ -3253,7 +3256,7 @@ final class NodeAppModel {
                 },
                 operation: { canStartCapture, onCaptureReserved in
                     try await self.talkMode.beginPushToTalkOnce(
-                        maxDurationSeconds: 30,
+                        maxDurationSeconds: PoseidonDictation.longest,
                         transcriptionOnly: true,
                         canStartCapture: canStartCapture,
                         onCaptureReserved: onCaptureReserved)
@@ -3286,12 +3289,19 @@ final class NodeAppModel {
         }
         self.chatDictationCaptureId = nil
         if payload.status == "empty" {
+            if let reason = self.talkMode.dictationFailure {
+                throw NSError(domain: "ChatDictation", code: 2, userInfo: [NSLocalizedDescriptionKey: reason])
+            }
             throw NSError(domain: "ChatDictation", code: 1, userInfo: [
                 NSLocalizedDescriptionKey: String(
                     localized: "No speech heard. Try again and speak near the microphone."),
             ])
         }
-        return payload.transcript?.trimmingCharacters(in: .whitespacesAndNewlines)
+        let words = payload.transcript?.trimmingCharacters(in: .whitespacesAndNewlines)
+        if let words, !words.isEmpty, let reason = self.talkMode.dictationFailure {
+            throw PoseidonDictationStopped(words: words, reason: reason)
+        }
+        return words
     }
 
     private func cancelChatDictationReservation(_ captureId: String?) {

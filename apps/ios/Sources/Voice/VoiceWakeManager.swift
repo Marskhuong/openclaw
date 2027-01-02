@@ -204,7 +204,10 @@ final class VoiceWakeManager {
             return
         }
 
-        let audioEngine = self.audioEngine ?? AVAudioEngine()
+        // A stopped engine keeps the input format of its last run; after a change of microphone or sample rate,
+        // installing a tap on it ends the app with an exception. Each start gets its own.
+        let running = self.audioEngine.flatMap { $0.isRunning ? $0 : nil }
+        let audioEngine = running ?? AVAudioEngine()
         self.audioEngine = audioEngine
         do {
             try self.configureOwnedAudioSession()

@@ -37,6 +37,7 @@ final class PoseidonInbox {
     private(set) var loading = false
     private var revision = 0
     private var api: InboxAPI?
+    private var gateway: String?
 
     func toggle(_ id: String) {
         self.expanded = self.expanded == id ? nil : id
@@ -49,9 +50,17 @@ final class PoseidonInbox {
         if self.expanded != id || !shown { self.viewer.stop() }
     }
 
-    func connect(_ api: InboxAPI?) async {
+    /// The phone loses its connection often (a locked screen, another network). On the same Gateway the list, the open
+    /// row and what the PO was writing stay; only the way to the Gateway is new.
+    func connect(_ api: InboxAPI?, gateway: String? = nil) async {
         self.revision += 1
         self.api = api
+        if let gateway, gateway == self.gateway {
+            if let api { self.rows.forEach { $0.reconnect(api) } }
+            await self.refresh()
+            return
+        }
+        self.gateway = gateway
         self.count = nil
         self.rows = []
         self.past = []
@@ -65,7 +74,7 @@ final class PoseidonInbox {
         guard app.isOperatorGatewayConnected, let gatewayID = app.connectedGatewayID,
               let route = await session.currentRoute(ifGatewayID: gatewayID)
         else {
-            if !Task.isCancelled { await self.connect(nil) }
+            if !Task.isCancelled { await self.connect(nil, gateway: self.gateway) }
             return
         }
         let subscription = await session.makeServerEventSubscription(bufferingNewest: 1) {
@@ -75,7 +84,7 @@ final class PoseidonInbox {
         guard !Task.isCancelled else { return }
         await self.connect(InboxAPI { method, params in
             try await session.request(method: method, params: params, ifCurrentRoute: route)
-        })
+        }, gateway: gatewayID)
         for await _ in subscription.events {
             await self.refresh()
         }
@@ -100,8 +109,9 @@ final class PoseidonInbox {
                 let page: InboxPage<InboxItem> = try await api.sessionAction("list", ["tab": .init("work")])
                 guard version == self.revision else { return }
                 self.count = page.counts.work
-                let existing = Dictionary(uniqueKeysWithValues: self.rows.map { ($0.id, $0) })
-                self.rows = page.items.map { item in
+                let existing = Dictionary(self.rows.map { ($0.id, $0) }, uniquingKeysWith: { first, _ in first })
+                var seen = Set<String>()
+                self.rows = page.items.filter { seen.insert($0.id).inserted }.map { item in
                     let entry = existing[item.id] ?? InboxEntry(item: item, api: api)
                     entry.update(item)
                     return entry

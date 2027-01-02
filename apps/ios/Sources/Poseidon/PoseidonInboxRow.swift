@@ -2,6 +2,25 @@ import AVFAudio
 import OpenClawKit
 import SwiftUI
 
+struct InboxPhotoCover: View {
+    let photo: UIImage?
+    let close: () -> Void
+
+    var body: some View {
+        ZStack(alignment: .topTrailing) {
+            Color.black.ignoresSafeArea()
+            if let photo {
+                Image(uiImage: photo).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
+            }
+            Button(action: self.close) {
+                Image(systemName: "xmark.circle.fill").imageScale(.large).padding()
+                    .foregroundStyle(.white, .black.opacity(0.7))
+            }
+            .accessibilityLabel(Text(verbatim: "Đóng ảnh"))
+        }
+    }
+}
+
 struct PoseidonInboxRow: View {
     @Environment(NodeAppModel.self) private var app
     let inbox: PoseidonInbox
@@ -80,17 +99,7 @@ struct PoseidonInboxRow: View {
             get: { self.photo != nil },
             set: { if !$0 { self.photo = nil } }))
         {
-            ZStack(alignment: .topTrailing) {
-                Color.black.ignoresSafeArea()
-                if let photo {
-                    Image(uiImage: photo).resizable().scaledToFit().frame(maxWidth: .infinity, maxHeight: .infinity)
-                }
-                Button { self.photo = nil } label: {
-                    Image(systemName: "xmark.circle.fill").imageScale(.large).padding()
-                        .foregroundStyle(.white, .black.opacity(0.7))
-                }
-                .accessibilityLabel(Text(verbatim: "Đóng ảnh"))
-            }
+            InboxPhotoCover(photo: self.photo) { self.photo = nil }
         }
     }
 

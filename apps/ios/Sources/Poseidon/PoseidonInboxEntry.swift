@@ -31,16 +31,40 @@ enum InboxAction: String, Identifiable {
 }
 
 struct InboxLine: Equatable {
+    enum Part: Equatable {
+        case text(String)
+        case image(id: String, alt: String, size: CGSize)
+    }
+
     let user: Bool
-    let text: String
+    /// Words and pictures in the order Lana wrote them, so a frame of a video stays next to its explanation.
+    let parts: [Part]
+
+    var text: String {
+        self.parts.compactMap {
+            if case let .text(text) = $0 {
+                text
+            } else { nil }
+        }.joined(separator: "\n")
+    }
 
     init?(_ payload: OpenClawProtocol.AnyCodable) {
         guard let row = try? GatewayPayloadDecoding.decode(payload, as: OpenClawChatMessage.self),
               ["assistant", "user"].contains(row.role) else { return nil }
-        let text = row.content.compactMap { $0.type == "text" ? $0.text : nil }
-            .joined(separator: "\n").trimmingCharacters(in: .whitespacesAndNewlines)
-        guard !text.isEmpty else { return nil }
-        self.text = text
+        self.parts = row.content.compactMap { content in
+            switch content.type {
+            case "text":
+                let text = content.text?.trimmingCharacters(in: .whitespacesAndNewlines) ?? ""
+                return text.isEmpty ? nil : .text(text)
+            case "image":
+                guard let id = content.artifactId, OpenClawChatMediaKind.image.acceptsManagedArtifactID(id)
+                else { return nil }
+                return .image(id: id, alt: content.alt ?? "", size: CGSize(
+                    width: max(1, content.width ?? 16), height: max(1, content.height ?? 9)))
+            default: return nil
+            }
+        }
+        guard !self.parts.isEmpty else { return nil }
         self.user = row.role == "user"
     }
 }
@@ -49,7 +73,7 @@ struct InboxLine: Equatable {
 @Observable
 final class InboxEntry: Identifiable {
     let id: String
-    let api: InboxAPI
+    private(set) var api: InboxAPI
     private(set) var item: InboxItem
     var panel: InboxAction?
     var task: InboxTaskDraft
@@ -60,7 +84,7 @@ final class InboxEntry: Identifiable {
     private(set) var questions: [OpenClawQuestionCardModel] = []
     private(set) var running = false
     private(set) var revision = 0
-    private var key: String?
+    private(set) var key: String?
     private var awaitingRun = false
 
     init(item: InboxItem, api: InboxAPI) {
@@ -77,6 +101,13 @@ final class InboxEntry: Identifiable {
     func update(_ item: InboxItem) {
         self.item = item
         if let panel, !self.actions.contains(panel) { self.panel = nil }
+    }
+
+    /// A new connection to the same Gateway: an open discussion reads on from there.
+    func reconnect(_ api: InboxAPI) {
+        self.api = api
+        self.error = nil
+        self.revision += 1
     }
 
     func toggle(_ action: InboxAction) {

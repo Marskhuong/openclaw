@@ -242,7 +242,9 @@ final class TalkModeManager {
     private let audioSessionDeactivationAction: (@MainActor () throws -> Void)?
     private var audioSessionIsActive = false
 
-    private let audioEngine = AVAudioEngine()
+    private var audioEngine = AVAudioEngine()
+    private var dictation: PoseidonDictation?
+    private(set) var dictationFailure: String?
     private var inputTapInstalled = false
     private var speechRecognizer: SFSpeechRecognizer?
     private var recognitionRequest: SFSpeechAudioBufferRecognitionRequest?
@@ -1274,6 +1276,7 @@ final class TalkModeManager {
             try configureOwnedAudioSession()
             try self.ensurePushToTalkStartCurrent(captureId: captureId, canStartCapture: canStartCapture)
             self.captureMode = .pushToTalk
+            self.beginDictation(captureId: captureId, transcriptionOnly: transcriptionOnly)
             try self.startRecognition(pttCaptureId: captureId)
             try self.ensurePushToTalkStartCurrent(captureId: captureId, canStartCapture: canStartCapture)
             self.isListening = true
@@ -1310,6 +1313,27 @@ final class TalkModeManager {
         return OpenClawTalkPTTStartPayload(captureId: captureId)
     }
 
+    private func beginDictation(captureId: String, transcriptionOnly: Bool) {
+        guard transcriptionOnly else { return }
+        let dictation = PoseidonDictation()
+        self.dictationFailure = nil
+        self.dictation = dictation
+        dictation.begin(
+            restart: { [weak self] in
+                guard let self, self.activePTTCaptureId == captureId else { return }
+                try self.configureOwnedAudioSession()
+                try self.startRecognition(pttCaptureId: captureId)
+            },
+            end: { [weak self] in _ = self?.finishDictation(captureId: captureId) })
+    }
+
+    /// Ends a dictation with the words it has; nil when this capture is not one.
+    private func finishDictation(captureId: String) -> OpenClawTalkPTTStopPayload? {
+        guard let dictation, let activePushToTalk, activePushToTalk.captureId == captureId else { return nil }
+        self.dictationFailure = dictation.failure
+        return self.finishPushToTalk(activePushToTalk)
+    }
+
     func endPushToTalk() -> OpenClawTalkPTTStopPayload {
         let captureId = self.activePTTCaptureId ?? UUID().uuidString
         return self.endPushToTalk(captureId: captureId)
@@ -1338,6 +1362,22 @@ final class TalkModeManager {
             return self.finishCapturedPushToTalk(captureId, transcript: nil, status: "idle")
         }
 
+        let finalizing = OpenClawTalkPTTStopPayload(captureId: captureId, transcript: nil, status: "finalizing")
+        if self.isFinishingDictation { return finalizing }
+        if let dictation, dictation.failure == nil, self.recognitionTask != nil {
+            // The recogniser still owes the last words: close the microphone, then wait for them.
+            self.isListening = false
+            self.pttTimeoutTask?.cancel()
+            dictation.finalize { [weak self] in _ = self?.finishDictation(captureId: captureId) }
+            self.stopRecognitionInput()
+            self.recognitionRequest?.endAudio()
+            return finalizing
+        }
+        return self.finishDictation(captureId: captureId) ?? self.finishPushToTalk(activePushToTalk)
+    }
+
+    private func finishPushToTalk(_ activePushToTalk: ActivePushToTalk) -> OpenClawTalkPTTStopPayload {
+        let captureId = activePushToTalk.captureId
         self.stopPushToTalkRecognition()
 
         let transcript = self.lastTranscript.trimmingCharacters(in: .whitespacesAndNewlines)
@@ -1539,6 +1579,8 @@ final class TalkModeManager {
     private func clearActivePushToTalk(_ captureId: String) -> Bool {
         guard self.activePTTCaptureId == captureId else { return false }
         self.activePushToTalk = nil
+        self.dictation?.close()
+        self.dictation = nil
         return true
     }
 
@@ -1701,7 +1743,9 @@ final class TalkModeManager {
         // Read at every start of listening, so a Language change applies to the next thing said.
         let resolvedSpeech = TalkSpeechLocale.makeRecognizer(
             gatewaySelection: self.gatewaySpeechLocaleID,
-            automaticCandidates: TalkSpeechLocale.phoneAutomaticCandidates)
+            automaticCandidates: self.dictation == nil
+                ? TalkSpeechLocale.phoneAutomaticCandidates
+                : PoseidonDictation.candidates(TalkSpeechLocale.phoneAutomaticCandidates))
         self.speechRecognizer = resolvedSpeech.recognizer
         guard let recognizer = speechRecognizer else {
             throw NSError(domain: "TalkMode", code: 1, userInfo: [
@@ -1714,6 +1758,11 @@ final class TalkModeManager {
         request.taskHint = .dictation
         self.recognitionRequest = request
 
+        // A new engine for each capture: one that lived through a voice chat or another app's recording keeps
+        // the old input format and hears nothing.
+        self.audioEngine = AVAudioEngine()
+        self.dictation?.engine = ObjectIdentifier(self.audioEngine)
+        let sound = self.dictation?.sound
         let input = self.audioEngine.inputNode
         let format = input.inputFormat(forBus: 0)
         guard format.sampleRate > 0, format.channelCount > 0 else {
@@ -1735,6 +1784,7 @@ final class TalkModeManager {
                     appendedInput?.withLock { $0 = true }
                 }
                 tapLevels.onBuffer(buffer)
+                sound?.note(buffer)
             })
         input.installTap(onBus: 0, bufferSize: 2048, format: format, block: tapBlock)
         self.inputTapInstalled = true
@@ -1749,10 +1799,12 @@ final class TalkModeManager {
         self.recognitionTask = recognizer.recognitionTask(with: request) { [weak self] result, error in
             let transcript = result?.bestTranscription.formattedString
             let isFinal = result?.isFinal == true
+            let segmentEnded = result?.speechRecognitionMetadata != nil
             Task { @MainActor [weak self] in
                 await self?.handleRecognitionUpdate(
                     transcript: transcript,
                     isFinal: isFinal,
+                    segmentEnded: segmentEnded,
                     error: error,
                     pttCaptureId: pttCaptureId,
                     recognitionGeneration: recognitionGeneration)
@@ -1794,12 +1846,19 @@ final class TalkModeManager {
     private func handleRecognitionUpdate(
         transcript: String?,
         isFinal: Bool,
+        segmentEnded: Bool = false,
         error: Error?,
         pttCaptureId: String?,
         recognitionGeneration: UInt64) async
     {
         guard self.recognitionGeneration == recognitionGeneration else { return }
         if let pttCaptureId, activePTTCaptureId != pttCaptureId {
+            return
+        }
+        if let pttCaptureId, let dictation {
+            let done = dictation.receive(transcript, segmentEnded: segmentEnded, isFinal: isFinal, error: error)
+            self.lastTranscript = dictation.words.text
+            if done { _ = self.finishDictation(captureId: pttCaptureId) }
             return
         }
         if self.finishingMutedRecognition?.recognitionGeneration == recognitionGeneration {
@@ -2045,7 +2104,8 @@ final class TalkModeManager {
         if self.captureMode == .continuous {
             guard self.isListening, !self.isSpeechOutputActive else { return }
         } else {
-            guard self.captureMode == .pushToTalk, self.pttAutoStopEnabled else { return }
+            // Dictation ends when the PO says so: a pause to think is part of it.
+            guard self.captureMode == .pushToTalk, self.pttAutoStopEnabled, self.dictation == nil else { return }
             if let pttCaptureId {
                 guard self.activePTTCaptureId == pttCaptureId else { return }
             }
@@ -2088,6 +2148,11 @@ final class TalkModeManager {
               self.isPushToTalkActive
         else { return }
         _ = self.endPushToTalk(captureId: captureId)
+    }
+
+    /// The microphone is off and the last words are awaited.
+    var isFinishingDictation: Bool {
+        self.dictation?.stage == .finalizing
     }
 
     private func finishPTTOnce(_ payload: OpenClawTalkPTTStopPayload) {

@@ -32,6 +32,15 @@ final class InboxFixture {
       {"role":"assistant","content":"  "}
     ]}
     """#
+    static let picture = "artifact_managed_image_0b54a1de-6f0e-4c39-9d0c-1d7c5f1f2a11"
+    static let pictures = #"""
+    {"sessionKey":"agent:main:inbox-abc123def0","messages":[
+      {"role":"user","content":"Tóm tắt video"},
+      {"role":"assistant","content":[{"type":"text","text":"**0:07** mở đầu"},
+        {"type":"image","artifactId":"\#(picture)","alt":"01-0007.jpg","mimeType":"image/jpeg","width":240,"height":426},
+        {"type":"text","text":"**0:31** đoạn kết"}]}
+    ]}
+    """#
     static let confirmation = #"""
     {"questions":[{"id":"confirm","sessionKey":"agent:main:inbox-abc123def0","createdAtMs":1,"expiresAtMs":4102444800000,"status":"pending","questions":[{"questionId":"confirm_ticket","header":"Xác nhận","question":"Tạo task TickTick “Xem triển lãm” vào thứ Bảy?","options":[{"label":"OK"},{"label":"Hủy"}]}]}]}
     """#
@@ -228,6 +237,51 @@ struct PoseidonInboxTests {
         #expect(row.panel == nil)
         await row.confirm(.now, in: self.inbox)
         #expect(self.fixture.actions.last == "screen.list")
+    }
+
+    @Test func `losing the connection keeps the open discussion and the draft`() async throws {
+        await self.inbox.connect(self.fixture.api, gateway: "home")
+        let row = try #require(self.inbox.rows.first)
+        self.inbox.expanded = row.id
+        row.toggle(.discuss)
+        await row.observe(in: self.inbox)
+        row.draft = "Đoạn kết"
+        let lines = row.messages
+        #expect(!lines.isEmpty)
+        await self.inbox.connect(nil, gateway: "home")
+        #expect(self.inbox.rows.first === row && row.messages == lines)
+        let fresh = InboxFixture()
+        await self.inbox.connect(fresh.api, gateway: "home")
+        #expect(self.inbox.rows.first === row)
+        #expect(self.inbox.expanded == row.id && row.panel == .discuss && row.draft == "Đoạn kết")
+        await row.send("Nói tiếp", in: self.inbox)
+        #expect(fresh.calls.contains { $0.0 == "chat.send" })
+        #expect(!self.fixture.calls.contains { $0.0 == "chat.send" })
+        await self.inbox.connect(fresh.api, gateway: "other")
+        #expect(self.inbox.rows.first !== row && self.inbox.expanded == nil)
+    }
+
+    @Test func `the same item twice is one row, not a crash`() async {
+        self.fixture.workPage = InboxFixture.work.replacingOccurrences(of: #""id":"2""#, with: #""id":"3""#)
+        await self.inbox.connect(self.fixture.api)
+        await self.inbox.refresh()
+        #expect(self.inbox.rows.map(\.id) == ["abc123def0", "3", "4", "5"])
+    }
+
+    @Test func `pictures stay between the words that explain them`() async throws {
+        await self.inbox.connect(self.fixture.api)
+        let row = try #require(self.inbox.rows.first)
+        let id = InboxFixture.picture
+        self.fixture.chatPages = [InboxFixture.pictures]
+        await row.observe(in: self.inbox)
+        #expect(row.messages.last?.parts == [
+            .text("**0:07** mở đầu"),
+            .image(id: id, alt: "01-0007.jpg", size: CGSize(width: 240, height: 426)),
+            .text("**0:31** đoạn kết"),
+        ])
+        let shown = PoseidonInboxDiscussion.marked("## Đánh giá\n| Nội dung | Mức |\n|---|---|\n- một\nhai - ba")
+        #expect(String(shown.characters) == "Đánh giá\n• Nội dung · Mức\n• một\nhai - ba")
+        #expect(String(PoseidonInboxDiscussion.marked("**0:07** mở đầu\nhai").characters) == "0:07 mở đầu\nhai")
     }
 
     @Test func `a mismatched dock cannot receive the message`() async throws {

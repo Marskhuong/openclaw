@@ -1,3 +1,4 @@
+import OpenClawChatUI
 import SwiftUI
 import XCTest
 @testable import OpenClaw
@@ -50,6 +51,16 @@ final class PoseidonInboxSnapshotTests: XCTestCase {
         row.toggle(.discuss)
         try await self.snapshot(screen, name: "discussion")
         XCTAssertEqual(row.messages.count, 2, row.error ?? fixture.calls.map(\.0).joined(separator: ", "))
+        fixture.chatPages = Array(repeating: InboxFixture.pictures, count: 20)
+        row.toggle(.discuss)
+        row.toggle(.discuss)
+        try await self.snapshot(screen, name: "discussion-pictures")
+        let listening = OpenClawChatDictationControl(
+            phase: .listening, isAvailable: true, partialTranscript: "Lana ơi, nói về đoạn kết", level: 0.6,
+            start: { nil }, finish: {}, cancel: {})
+        try await self.snapshot(
+            PoseidonInboxDictationBar(dictation: InboxDictation(), control: listening).padding(), name: "dictation")
+        fixture.chatPages = []
         fixture.questions = InboxFixture.confirmation
         try await self.snapshot(screen, name: "confirmation")
         XCTAssertEqual(row.questions.count, 1)
