@@ -73,9 +73,15 @@ struct PoseidonInboxDictationBar: View {
     }
 }
 
+extension EnvironmentValues {
+    /// Another place to read pictures from; nil means the connected Gateway.
+    @Entry var inboxPictures: (any OpenClawChatImageTransport)?
+}
+
 /// A picture Lana sent, from the chat's own image store. A tap opens it large.
 struct PoseidonInboxPicture: View {
     @Environment(NodeAppModel.self) private var app
+    @Environment(\.inboxPictures) private var source
     let sessionKey: String
     let id: String
     let alt: String
@@ -112,7 +118,8 @@ struct PoseidonInboxPicture: View {
 
     private func load() async {
         guard self.image == nil else { return }
-        guard let transport = self.app.makeChatTransport() as? any OpenClawChatImageTransport else {
+        let source = self.source ?? self.app.makeChatTransport() as? any OpenClawChatImageTransport
+        guard let transport = source else {
             self.failed = true
             return
         }

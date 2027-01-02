@@ -1,3 +1,4 @@
+import AVFAudio
 import Foundation
 import GRDB
 import Observation
@@ -4372,6 +4373,43 @@ private final class TimingOutDeviceStatusService: DeviceStatusServicing {
         #expect(appModel.chatDictationPhase == .idle)
         #expect(appModel.chatDictationPartialTranscript.isEmpty)
         #expect(appModel._test_pttVoiceWakeLeaseCaptureIds().isEmpty)
+    }
+
+    @Test @MainActor func `dictation takes the microphone from a voice chat that is on`() async throws {
+        let (talkMode, appModel) = makeTalkModel()
+        appModel.setTalkEnabled(true)
+        #expect(talkMode.isEnabled)
+        #expect(appModel.isTalkCaptureActive)
+        let transcription = Task { @MainActor in try await appModel.transcribeChatDraft() }
+        await waitForTalkCondition { appModel.chatDictationPhase == .listening }
+        #expect(!talkMode.isEnabled)
+        let captureId = try #require(talkMode._test_activePushToTalkCaptureId())
+        await talkMode._test_handlePushToTalkTranscript("xin chào", isFinal: false, captureId: captureId)
+        appModel.finishChatDictation()
+        #expect(try await transcription.value == "xin chào")
+        #expect(!appModel.isTalkCaptureActive)
+    }
+
+    @Test @MainActor func `dictation that gets no sound ends by itself with the reason`() async throws {
+        let (_, appModel) = makeTalkModel()
+        let error = await #expect(throws: (any Error).self) { try await appModel.transcribeChatDraft() }
+        #expect(error?.localizedDescription == PoseidonDictation.silent)
+        #expect(!appModel.isTalkCaptureActive)
+    }
+
+    @Test @MainActor func `another app taking the microphone keeps the words and says why`() async throws {
+        let (talkMode, appModel) = makeTalkModel()
+        let transcription = Task { @MainActor in try await appModel.transcribeChatDraft() }
+        await waitForTalkCondition { appModel.chatDictationPhase == .listening }
+        let captureId = try #require(talkMode._test_activePushToTalkCaptureId())
+        await talkMode._test_handlePushToTalkTranscript("xin chào", isFinal: false, captureId: captureId)
+        NotificationCenter.default.post(
+            name: AVAudioSession.interruptionNotification, object: nil,
+            userInfo: [AVAudioSessionInterruptionTypeKey: AVAudioSession.InterruptionType.began.rawValue])
+        let error = await #expect(throws: PoseidonDictationStopped.self) { try await transcription.value }
+        #expect(error?.words == "xin chào")
+        #expect(error?.reason.contains("micro") == true)
+        #expect(!appModel.isTalkCaptureActive)
     }
 
     @Test @MainActor func `finishing chat dictation without speech explains how to retry`() async throws {

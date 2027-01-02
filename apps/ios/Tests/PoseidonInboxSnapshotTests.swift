@@ -70,6 +70,54 @@ final class PoseidonInboxSnapshotTests: XCTestCase {
         XCTAssertEqual(inbox.past.filter(inbox.outcome.matches).count, 1)
     }
 
+    /// Off by default: `TEST_RUNNER_POSEIDON_DISCUSSION=<file>` with `{"history": <chat.history>, "images": {id:
+    /// base64}}`.
+    func testRealDiscussionPictures() async throws {
+        guard let path = ProcessInfo.processInfo.environment["POSEIDON_DISCUSSION"] else {
+            throw XCTSkip("needs a recorded discussion")
+        }
+        let json = try XCTUnwrap(JSONSerialization
+            .jsonObject(with: Data(contentsOf: URL(filePath: path))) as? [String: Any])
+        let history = try JSONSerialization.data(withJSONObject: XCTUnwrap(json["history"]))
+        let images = try XCTUnwrap(json["images"] as? [String: String])
+        let fixture = InboxFixture()
+        fixture.chatPages = Array(repeating: String(decoding: history, as: UTF8.self), count: 60)
+        let inbox = PoseidonInbox()
+        await inbox.connect(fixture.api)
+        let row = try XCTUnwrap(inbox.rows.first)
+        await row.observe(in: inbox)
+        let line = try XCTUnwrap(row.messages.last)
+        let shown = line.parts.filter {
+            if case .image = $0 {
+                true
+            } else {
+                false
+            }
+        }
+        XCTAssertEqual(shown.count, images.count)
+        let app = NodeAppModel(audioAdmissionInitiallyAllowed: false)
+        let source = RecordedPictures(images: images.compactMapValues { Data(base64Encoded: $0) })
+        for (index, part) in line.parts.enumerated() {
+            guard case let .image(id, alt, size) = part else { continue }
+            let words = line.parts[..<index].last.flatMap {
+                if case let .text(text) = $0 {
+                    text
+                } else { nil }
+            } ?? ""
+            let view = VStack(alignment: .leading) {
+                Text(PoseidonInboxDiscussion.marked(words)).font(OpenClawType.footnote)
+                PoseidonInboxPicture(sessionKey: "k", id: id, alt: alt, size: size) { _ in }
+            }.padding().environment(app).environment(\.inboxPictures, source)
+            try await self.snapshot(view, name: "real-\(index)")
+        }
+        row.toggle(.discuss)
+        inbox.toggle(row.id)
+        row.panel = .discuss
+        let screen = PoseidonInboxScreen(inbox: inbox).environment(app).environment(\.scenePhase, .active)
+            .environment(\.inboxPictures, source)
+        try await self.snapshot(screen, name: "real-screen")
+    }
+
     /// One look on every row: the digits only set the width, and the text size setting changes nothing.
     func testCountBadgesShareOneSize() {
         func size(_ number: Int, _ category: UIContentSizeCategory = .large) -> CGSize {
@@ -138,5 +186,19 @@ final class PoseidonInboxSnapshotTests: XCTestCase {
         attachment.name = name
         attachment.lifetime = .keepAlways
         self.add(attachment)
+    }
+}
+
+private struct RecordedPictures: OpenClawChatImageTransport {
+    let images: [String: Data]
+
+    func displayImage(
+        sessionKey _: String,
+        artifactID: String,
+        variant _: OpenClawChatImageVariant,
+        receive: @escaping @MainActor @Sendable (OpenClawChatImageUpdate) async -> Void) async
+    {
+        let image = self.images[artifactID].flatMap { UIImage(data: $0)?.cgImage }
+        await receive(image.map { .image($0) } ?? .unavailable)
     }
 }
