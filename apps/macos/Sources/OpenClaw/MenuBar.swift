@@ -275,6 +275,7 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
         // Configure presentation before URL/reopen callbacks arrive; defer their
         // credential consumers until startup admission completes.
         DashboardManager.shared.configure(updater: self.updaterController)
+        PoseidonNotificationOpener.listen()
     }
 
     func applicationDockMenu(_: NSApplication) -> NSMenu? {
@@ -379,7 +380,9 @@ final class AppDelegate: NSObject, NSApplicationDelegate {
                 }
                 self.finishLaunchingWithCredentials(launchPlan: launchPlan)
                 self.credentialsReady = true
-                if self.pendingDashboardOpen || PoseidonLaunch.opensDashboard(launchPlan) {
+                if !PoseidonNotificationOpener.openWaiting(),
+                   self.pendingDashboardOpen || PoseidonLaunch.opensDashboard(launchPlan)
+                {
                     self.pendingDashboardOpen = false
                     self.openDashboardAction()
                 }

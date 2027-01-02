@@ -1,4 +1,5 @@
 import Foundation
+import OpenClawKit
 import Testing
 @testable import OpenClaw
 
@@ -44,6 +45,18 @@ struct PoseidonNotificationOpenerTests {
         try await TestWait.state("the clicked thread") {
             try await (window.webView.evaluateJavaScript("window.routes") as? [String])?.last == "/chat/main/~key/topic"
         }
+    }
+
+    @Test func `a click that starts the app waits until pages can open`() throws {
+        let id = PoseidonThreadLink.notificationIdentifier(
+            paramsJSON: #"{"title":"a","body":"b","sessionKey":"agent:main:main"}"#)
+        PoseidonNotificationOpener.open(notificationIdentifier: id)
+        #expect(PoseidonNotificationOpener.wasClicked)
+        var opened: [String] = []
+        #expect(PoseidonNotificationOpener.openWaiting { opened.append($0) })
+        #expect(opened == [id])
+        #expect(!PoseidonNotificationOpener.openWaiting { opened.append($0) })
+        #expect(opened == [id])
     }
 
     @Test func `a newer click and a real error both end the attempts`() async {
